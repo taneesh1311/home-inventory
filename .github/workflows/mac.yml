@@ -26,8 +26,7 @@ jobs:
         shell: bash
         env:
           CLOUD_URL: ${{ secrets.INVENTORY_CLOUD_URL }}
-        run: if [ -n "$CLOUD_URL" ]; then printf '%s
-' "$CLOUD_URL" > inventory_hub/cloud_url.txt; fi
+        run: if [ -n "$CLOUD_URL" ]; then echo "$CLOUD_URL" > inventory_hub/cloud_url.txt; fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
