@@ -1,0 +1,4 @@
+<header class="house-heading">
+  {% if title != 'Inventory' %}<a class="back-link" href="/">← Inventory</a>{% endif %}
+  <div class="toolbar"><h1>{{ title }}{% if title == "Inventory" %}<span class="result-count" aria-label="{{ items|length }} items">{{ items|length }}</span>{% endif %}</h1>{% if title == "Inventory" %}<span class="heading-buttons">{% include 'catalog/parts/button.html' with href="/documents/" label="Documents" icon="documents" variant="secondary" %}{% endif %}{% if action_url %}{% include 'catalog/parts/button.html' with href=action_url label=action_label icon=action_icon variant="secondary" %}{% endif %}{% if title == "Inventory" %}</span>{% endif %}</div>
+</header>

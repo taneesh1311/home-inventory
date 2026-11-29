@@ -1,0 +1,28 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<section class="table-panel activity-log">
+  <form class="filters" action="{% url 'activity' %}">
+    <label class="find">Search activity<input type="search" name="q" value="{{ q }}" placeholder="Item, action or person" autocomplete="off" enterkeyhint="search" aria-controls="activity-results" data-live-results="activity-results"></label>
+    <label>Person<select name="who" onchange="this.form.requestSubmit()">
+      <option value="">Everyone</option>
+      {% for p in people %}<option value="{{ p.pk }}"{% if who == p.pk|stringformat:'s' %} selected{% endif %}>{{ p.first_name|default:p.username }}</option>{% endfor %}
+      <option value="failed"{% if who == 'failed' %} selected{% endif %}>Failed sign-ins</option>
+    </select></label>
+  </form>
+  <div id="activity-results" aria-live="polite">
+    <div class="table-head toolbar"><h2>Activity log</h2><small>{{ page_obj.paginator.count }} entr{{ page_obj.paginator.count|pluralize:"y,ies" }}</small></div>
+    <ol class="activity-list">
+      {% for e in page_obj %}<li class="activity-entry">
+        <div class="activity-line"><strong>{{ e.who }}</strong> <span>{{ e.action|lower }}</span>{% if e.target_label %} {% if e.target_type %}<span class="activity-type">{{ e.target_type }}</span> {% endif %}{% if e.target_url %}<a href="{{ e.target_url }}">{{ e.target_label }}</a>{% else %}<em>{{ e.target_label }}</em>{% endif %}{% endif %}</div>
+        <small class="activity-meta"><time datetime="{{ e.at|date:'c' }}">{{ e.at|date:"j M Y, H:i" }}</time>{% if e.ip %} · {{ e.ip }}{% endif %}</small>
+        {% if e.changes %}<dl class="activity-changes">{% for field, pair in e.changes.items %}<div><dt>{{ field }}</dt><dd>{% if pair.0 %}<del>{{ pair.0 }}</del>{% endif %}{% if pair.0 and pair.1 %} → {% endif %}{% if pair.1 %}<ins>{{ pair.1 }}</ins>{% endif %}</dd></div>{% endfor %}</dl>{% endif %}
+      </li>{% empty %}<li class="is-empty">Nothing logged{% if q or who %} matches{% else %} yet{% endif %}.</li>{% endfor %}
+    </ol>
+    {% if page_obj.has_other_pages %}<nav class="pager" aria-label="Activity pages">
+      {% if page_obj.has_previous %}<a class="btn secondary" href="{% querystring page=page_obj.previous_page_number %}">Newer</a>{% endif %}
+      <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}<a class="btn secondary" href="{% querystring page=page_obj.next_page_number %}">Older</a>{% endif %}
+    </nav>{% endif %}
+  </div>
+</section>
+{% endblock %}

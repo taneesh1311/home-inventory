@@ -1,0 +1,40 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="stack form-sheet item-editor">
+  {% csrf_token %}
+  <aside class="tag-preview" aria-label="Label preview">
+    <div class="tag">
+      <span class="tag-qr has-code{% if not tag_number %} is-temp{% endif %}" title="{% if tag_number %}QR code for this item{% else %}Placeholder: the real code is made when you save{% endif %}">{% if qr %}<img class="qr-code" src="{{ qr }}" alt="">{% endif %}</span>
+      <span class="tag-body">
+        <span class="tag-brand">{{ brand.house }}</span>
+        <strong class="tag-name" data-live="name" data-empty="New item" aria-hidden="true">New item</strong>
+        <dl class="label-number"><dt>ID tag</dt><dd{% if tag_number %} class="code"{% endif %}>{{ tag_number|default:"Assigned on save" }}</dd></dl>
+      </span>
+    </div>
+
+  </aside>
+  <div class="sheet">
+  {{ form.non_field_errors }}
+  <section class="sheet-general" aria-labelledby="general-title">
+    <h2 id="general-title" class="sheet-title">Details</h2>
+    <fieldset class="general-fields" aria-labelledby="general-title">
+      {% for field in general_fields %}{% if field.name == "cost" %}<div class="field cost-field">{{ field.label_tag }}<span class="money-input">{{ form.currency }}{{ field }}</span>{{ form.currency.errors }}{{ field.errors }}</div>{% elif field.name == "photo_upload" %}<div class="field photo-field">{{ field.label_tag }}{{ field }}<img class="upload-preview" alt="Chosen photo" hidden>{% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% else %}{% include 'catalog/parts/field.html' %}{% endif %}{% endfor %}
+    </fieldset>
+    <p class="web-search-links">Look it up:
+      <a data-web-search href="https://www.google.com/search" target="_blank" rel="noopener noreferrer">Search the web</a>
+      <a data-web-search="images" href="https://www.google.com/search?udm=2" target="_blank" rel="noopener noreferrer">Find a photo online</a>
+    </p>
+  </section>
+  {% for label,fields,has_errors in sections %}
+  <details class="sheet-section" {% if has_errors %}open{% endif %}>
+    <summary>{{ label }}<small class="fill-count"></small></summary>
+    <fieldset class="fields"><legend class="sr">{{ label }}</legend>
+      {% for field in fields %}{% include 'catalog/parts/field.html' %}{% endfor %}
+    </fieldset>
+  </details>
+  {% endfor %}
+  {% if locations %}<datalist id="known-rooms">{% for room in locations %}<option value="{{ room.path }}"></option>{% endfor %}</datalist>{% endif %}
+  {% include 'catalog/parts/footer.html' with submit="Save item" %}
+  </div>
+</form>
+{% endblock %}

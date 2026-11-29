@@ -1,0 +1,23 @@
+{% extends "catalog/base.html" %}
+{% block content %}
+<form class="house-find" action="{% url 'inventory' %}" method="get">
+  <label for="find-item">Find an item</label>
+  <div class="lookup-tools">
+    <div class="lookup-input">{% include 'catalog/parts/icon.html' with icon='search' %}<input id="find-item" type="search" name="q" value="{{ q }}" placeholder="Name, room, group or label number" autocomplete="off" enterkeyhint="search" aria-controls="inventory-results" data-live-results="inventory-results"><input type="hidden" name="find" value="1"></div>
+    <a href="{% url 'scan' %}" class="btn secondary">{% include 'catalog/parts/icon.html' with icon='scan' %}Scan a label</a>
+  </div>
+  {% if current_group %}<input type="hidden" name="group" value="{{ current_group }}">{% endif %}
+</form>
+<div class="inventory-list" id="inventory-results" aria-live="polite">
+  <div class="group-strip"><h2>Groups</h2><nav aria-label="Inventory groups">
+    <a href="{% querystring group=None archived=None %}" {% if not current_group and not show_archived %}aria-current="true"{% endif %}>All items</a>
+    {% for group in groups %}<a href="{% querystring group=group.name %}" {% if current_group == group.name %}aria-current="true"{% endif %}>{{ group.name }}</a>{% endfor %}
+    {% if archived_count or show_archived %}<a class="archived-link" href="{% querystring archived='1' group=None %}" {% if show_archived %}aria-current="true"{% endif %}>Archived ({{ archived_count }})</a>{% endif %}
+  </nav>{% if current_group and not show_archived %}<form class="delete-group" method="post" action="{% url 'delete_group' %}" onsubmit="return confirm('Delete the {{ current_group|escapejs }} group? Items in it stay in your inventory.')">{% csrf_token %}<input type="hidden" name="group" value="{{ current_group }}"><button class="text">Delete the {{ current_group }} group</button></form>{% endif %}</div>
+  <section class="table-panel" aria-label="Inventory results">
+  {% if chips %}<div class="chips">{% for value,href in chips %}<a class="chip" href="{{ href }}" aria-label="Remove {{ value }} filter">{{ value }} ×</a>{% endfor %}</div>{% endif %}
+  {% include 'catalog/parts/table.html' with caption="Inventory" body="catalog/parts/item_rows.html" %}
+  {% if not items %}{% if show_archived %}{% include 'catalog/parts/empty.html' with message="No archived items" href="/inventory/" label="Back to all items" %}{% elif q or current_group or chips %}{% include 'catalog/parts/empty.html' with message="No items found" href="/inventory/" label="Show all items" %}{% else %}{% include 'catalog/parts/empty.html' with message="Your inventory is empty" href="/items/new/" label="Add your first item" %}{% endif %}{% endif %}
+</section>
+</div>
+{% endblock %}

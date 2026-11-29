@@ -1,0 +1,8 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<section class="table-panel"><form class="filters" action="{% url 'documents' %}"><label class="find">Search documents<input type="search" name="q" value="{{ q }}" placeholder="Filename or scanned text" autocomplete="off" enterkeyhint="search" aria-controls="doc-results" data-live-results="doc-results"></label></form>
+<div id="doc-results" aria-live="polite"><div class="table-head toolbar"><h2>Document library</h2><small>{{ docs|length }} document{{ docs|length|pluralize }}</small></div>
+{% include 'catalog/parts/table.html' with body='catalog/parts/doc_rows.html' caption='Document library' %}
+{% if not docs %}{% include 'catalog/parts/empty.html' with message="No documents found" href="/documents/new/" label="Add document" icon="documents" %}{% endif %}
+</div></section>
+{% endblock %}

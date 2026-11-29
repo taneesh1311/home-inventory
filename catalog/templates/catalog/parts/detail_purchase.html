@@ -1,0 +1,4 @@
+{% if it.line %}<p>{{it.line.purchase.retailer}} · {{it.line.purchase.date|default:"Date unknown"}}</p>
+<strong>{{it.line.purchase.currency}} {{it.line.unit_price|default_if_none:"Price unknown"}}</strong>
+<p>{% for p in it.line.purchase.invoice.pages %}<a href="{% url 'file' it.line.purchase.invoice.pk forloop.counter0 %}">Open original invoice{% if not forloop.first %} · {{forloop.counter}}{% endif %}</a> {% endfor %}</p>
+<a href="{% url 'doc' it.line.purchase.invoice.pk %}">View purchase</a>{% else %}<p>No purchase recorded.</p>{% endif %}

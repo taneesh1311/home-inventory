@@ -1,0 +1,12 @@
+{
+    admin off
+    auto_https disable_redirects
+    email {$ACME_EMAIL}
+}
+
+https://{$INVENTORY_DOMAIN} {
+    tls {
+        import /etc/caddy/dns.caddy
+    }
+    reverse_proxy web:8000
+}

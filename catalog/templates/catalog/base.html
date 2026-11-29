@@ -1,0 +1,41 @@
+{% load static %}
+<!doctype html>
+<html lang="en" data-house="{{ brand.house }}"{% if desktop %} data-desktop{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>{{ title|default:"Sign in" }} · {{ brand.app_name }}</title>
+  <link rel="stylesheet" href="{% static 'catalog/style.css' %}">
+  {% if brand.css %}<style>{{ brand.css }}</style>{% endif %}
+  {% if brand.version %}<link rel="icon" href="/brand/favicon.ico?v={{ brand.version }}" sizes="any">
+  <link rel="icon" href="/brand/icon-32.png?v={{ brand.version }}" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/icon-180.png?v={{ brand.version }}" sizes="180x180">{% else %}<link rel="icon" href="{% static 'catalog/brand/favicon.ico' %}" sizes="any">
+  <link rel="icon" href="{% static 'catalog/brand/favicon.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'catalog/brand/apple-touch-icon.png' %}" sizes="180x180">{% endif %}
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="{{ brand.house }}">
+  <meta name="theme-color" content="{{ brand.light_bg }}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="{{ brand.dark_bg }}" media="(prefers-color-scheme: dark)">
+  <script defer src="{% static 'catalog/app.js' %}"></script>
+</head>
+<body>
+{% include 'catalog/parts/sprite.html' %}
+{% if user.is_authenticated %}
+<a href="#main" class="skip">Skip to content</a>
+<header class="house-bar">
+  <div class="house-bar-inner">
+    <a class="brand" href="/">{% include 'catalog/parts/brand_mark.html' %}<span>{{ brand.app_name }}</span></a>
+    <div class="bar-actions">{% if user.is_superuser or user.is_staff %}<a class="icon-btn" href="/settings/branding/" aria-label="Branding" title="Branding">{% include 'catalog/parts/icon.html' with icon='palette' %}</a>{% if not desktop %}<a class="icon-btn" href="/people/" aria-label="People and activity" title="People and activity">{% include 'catalog/parts/icon.html' with icon='user' %}</a>{% endif %}{% endif %}{% if desktop %}<span class="signout" hidden></span>{% else %}<form method="post" action="/logout/" class="signout">{% csrf_token %}<button class="icon-btn" aria-label="Sign out" title="Sign out">{% include 'catalog/parts/icon.html' with icon='logout' %}</button></form>{% endif %}</div>
+  </div>
+</header>
+{% endif %}
+<main id="main" class="{% if user.is_authenticated %}workspace{% else %}signed-out{% endif %}">
+{% if user.is_authenticated %}{% include 'catalog/parts/header.html' %}{% endif %}
+<div class="content">
+  {% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</div>
+</main>
+</body>
+</html>

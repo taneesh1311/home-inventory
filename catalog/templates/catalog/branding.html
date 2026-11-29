@@ -1,0 +1,65 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="stack brand-sheet" data-brand-form>
+  {% csrf_token %}
+  {% if error %}<p class="notice is-error" role="alert">{{ error }}</p>{% endif %}
+  <section class="panel stack" aria-labelledby="name-title">
+    <h2 id="name-title">Name</h2>
+    <div class="field"><label for="id_house">House or family name</label>
+      <input id="id_house" name="house" value="{{ values.house }}" maxlength="40" required autocomplete="off">
+      <small>Shown above page titles and on the label preview, e.g. "{{ values.house }}".</small></div>
+    <div class="field"><label for="id_app_name">App name</label>
+      <input id="id_app_name" name="app_name" value="{{ values.app_name }}" maxlength="60" placeholder="{{ values.house }} Inventory">
+      <small>Shown in the header, the window title and on the phone home screen. Leave blank for "{{ values.house }} Inventory".</small></div>
+  </section>
+
+  <section class="panel stack" aria-labelledby="logo-title">
+    <h2 id="logo-title">Logo</h2>
+    <div class="brand-logo-row">
+      <span class="brand-logo-preview" data-logo-preview>{% if values.logo and version %}<img src="/brand/logo.png?v={{ version }}" alt="Current logo">{% else %}{% include 'catalog/parts/icon.html' with icon='brand' %}{% endif %}</span>
+      <div class="field"><label for="id_logo">Upload a logo</label>
+        <input id="id_logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-logo-input>
+        <small>Square PNG with a transparent background, at least 512 × 512 px (1024 × 1024 is ideal). JPEG and WebP work too. Keep it simple and bold: it also appears as small as 16 px in the browser tab.</small>
+        {% if values.logo %}<label class="check"><input type="checkbox" name="remove_logo" value="1"> Go back to the standard mark</label>{% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel stack" aria-labelledby="colour-title">
+    <h2 id="colour-title">Colour</h2>
+    <div class="swatches" aria-label="Preset colours">
+      {% for label, hex in presets %}<button type="button" class="swatch" style="--swatch:{{ hex }}" data-swatch="{{ hex }}" aria-label="{{ label }}" title="{{ label }}" aria-pressed="{% if hex == values.accent %}true{% else %}false{% endif %}"></button>{% endfor %}
+    </div>
+    <div class="field"><label for="id_accent">Or pick any colour</label>
+      <span class="colour-pair"><input type="color" value="{{ values.accent }}" aria-label="Colour picker" data-colour-picker><input id="id_accent" name="accent" value="{{ values.accent }}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" data-colour-text></span>
+      <small>Buttons, links and highlights use this colour. The app adjusts it so text stays readable in light and dark mode. Save to see it everywhere.</small></div>
+  </section>
+
+  <section class="panel stack" aria-labelledby="font-title">
+    <h2 id="font-title">Font</h2>
+    <div class="font-choices">
+      {% for key, label, stack in fonts %}<label class="font-choice" style="font-family:{{ stack }}"><input type="radio" name="font" value="{{ key }}"{% if key == values.font %} checked{% endif %}><span><strong>{{ label }}</strong><small>Kettle, 2 slices · £34.99</small></span></label>{% endfor %}
+    </div>
+  </section>
+
+  <details class="sheet-section"{% if values.sticker_base %} open{% endif %}>
+    <summary>Sticker link</summary>
+    <div class="fields">
+      <div class="field"><label for="id_sticker_base">Web address printed in sticker QR codes</label>
+        <input id="id_sticker_base" name="sticker_base" value="{{ values.sticker_base }}" placeholder="https://example.com/i" inputmode="url" autocomplete="off">
+        <small>Leave blank until phones can reach this app. Stickers always carry the item ID, which the in-app scanner reads either way.</small></div>
+    </div>
+  </details>
+
+
+  {% include 'catalog/parts/footer.html' with submit="Save branding" cancel_url="/" %}
+</form>
+  {% if data_folder %}
+  <form method="post" class="panel stack" aria-labelledby="folder-title">{% csrf_token %}
+    <h2 id="folder-title">Where your data lives</h2>
+    <dl><dt>Data folder</dt><dd class="code">{{ data_folder }}</dd>{% if backups_folder %}<dt>Nightly backups</dt><dd class="code">{{ backups_folder }}</dd>{% endif %}</dl>
+    <p class="meta">Documents, photos, thumbnails and the database are all in this folder. Let the app manage the files inside, and copy the Backups folder to another drive now and then.</p>
+    <div><button class="btn secondary" name="op" value="open-folder">Open in File Explorer</button></div>
+  </form>
+  {% endif %}
+{% endblock %}

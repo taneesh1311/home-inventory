@@ -1,0 +1,17 @@
+{% for r in it.incoming.all %}<div class="row link-row"><a href="{% url 'item' r.source_id %}"><strong>{{ r.source.name }}</strong></a>{% include 'catalog/unrelate.html' %}</div>
+{% endfor %}{% for r in it.outgoing.all %}<div class="row link-row"><a href="{% url 'item' r.target_id %}"><strong>{{ r.target.name }}</strong></a>{% include 'catalog/unrelate.html' %}</div>
+{% endfor %}{% if not it.incoming.all and not it.outgoing.all %}<p class="is-empty">No linked items yet. Link the parts inside this item, its accessories, or anything related.</p>{% endif %}
+<div class="doc-actions"><button type="button" class="secondary sheet-open" data-sheet="link-items-sheet">Link items</button></div>
+<dialog class="pick-sheet" id="link-items-sheet" aria-labelledby="link-items-title">
+  <form method="post" action="{% url 'action' it.pk 'relate_many' %}" class="sheet-form">{% csrf_token %}
+    <header class="sheet-head"><button type="button" class="text sheet-close">Cancel</button><h2 id="link-items-title">Link items</h2><button type="submit" class="text sheet-done" disabled data-one="item" data-many="items">Link</button></header>
+    <fieldset class="segmented"><legend class="sr-only">How they are linked</legend>
+      <label><input type="radio" name="how" value="contains" checked><span>Parts inside</span></label>
+      <label><input type="radio" name="how" value="accessory"><span>Accessories</span></label>
+      <label><input type="radio" name="how" value="installed_in"><span>Installed in</span></label>
+      <label><input type="radio" name="how" value="related"><span>Related</span></label>
+    </fieldset>
+    <input type="search" class="sheet-search" placeholder="Search items" aria-label="Search items" autocomplete="off">
+    <div class="pick-list">{% for o in linkable %}<label class="pick"><input type="checkbox" name="item" value="{{ o.code }}"><span><strong>{{ o.name }}</strong><small>{{ o.grouped }}{% if o.location %} · {{ o.location }}{% endif %}</small></span></label>{% empty %}<p class="is-empty">There are no other items yet.</p>{% endfor %}<p class="is-empty pick-none" hidden>No items match.</p></div>
+  </form>
+</dialog>

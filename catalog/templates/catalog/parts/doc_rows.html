@@ -1,0 +1,8 @@
+{% for doc in docs %}
+<tr data-href="{% url 'doc' doc.pk %}"><td>{{ doc.kind }}</td>
+<td class="main-cell"><a href="{% url 'doc' doc.pk %}">{{ doc.name }}</a><small class="mobile-line">{{ doc.kind }} · {{ doc.created|date:"d M Y" }}</small></td>
+<td>{% firstof doc.purchase.retailer doc.suggestions.retailer "—" %}</td>
+<td>{% firstof doc.purchase.date doc.suggestions.date doc.created|date:"d M Y" %}</td>
+<td>{% if doc.purchase.total != None %}{{ doc.purchase.currency }} {{ doc.purchase.total }}{% else %}—{% endif %}</td>
+<td class="state-cell">{% include 'catalog/parts/document_state.html' %}</td></tr>
+{% endfor %}

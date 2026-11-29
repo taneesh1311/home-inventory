@@ -1,0 +1,54 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="people person-page">
+  <section class="sheet-general" aria-labelledby="person-title">
+    <h2 id="person-title" class="sheet-title">Details <span class="role-tag" data-role="{{ role }}">{{ role_label }}</span></h2>
+    <form method="post" class="person-form">{% csrf_token %}<input type="hidden" name="op" value="details">
+      <div class="field"><label for="p-name">Name</label><input id="p-name" name="name" value="{{ person.first_name }}" maxlength="150" required><small>Shown in the activity log.</small></div>
+      <div class="field"><span class="field-label">Username</span><p class="plain-value">{{ person.username }}</p><small>What they type to sign in.</small></div>
+      {% if role_locked %}
+      <div class="field"><span class="field-label">Role</span><p class="plain-value">{{ role_label }}</p><small>{% if myself %}You can't change your own role.{% else %}The super admin's role can't be changed here.{% endif %}</small></div>
+      {% else %}
+      <fieldset class="field role-choice"><legend>Role</legend>
+        <label><input type="radio" name="role" value="user"{% if role == 'user' %} checked{% endif %}> User <small>Can view and edit the inventory.</small></label>
+        <label><input type="radio" name="role" value="admin"{% if role == 'admin' %} checked{% endif %}> Admin <small>Also adds people and reads the activity log.</small></label>
+      </fieldset>
+      {% endif %}
+      <div class="form-actions"><button>Save</button></div>
+    </form>
+  </section>
+
+  <details class="sheet-section"{% if password_form.errors or not has_password %} open{% endif %}>
+    <summary>{% if has_password %}Change password{% else %}Set a password{% endif %}</summary>
+    <form method="post" class="section-body person-form" novalidate>{% csrf_token %}<input type="hidden" name="op" value="password">
+      {% if not has_password %}<p class="is-empty">{{ person.first_name|default:person.username }} can't sign in until a password is set.</p>{% endif %}
+      {% for field in password_form %}{% include 'catalog/parts/field.html' %}{% endfor %}
+      <div class="form-actions"><button>Save password</button></div>
+    </form>
+  </details>
+
+  {% if not myself and role != 'superadmin' %}
+  <details class="sheet-section">
+    <summary>Sign-in access</summary>
+    <div class="section-body">
+      {% if person.is_active %}
+      <p>Turning sign-in off signs {{ person.first_name|default:person.username }} out straight away. Their name stays on everything they changed.</p>
+      <form method="post" onsubmit="return confirm('Turn off sign-in for {{ person.first_name|default:person.username|escapejs }}?')">{% csrf_token %}<input type="hidden" name="op" value="disable"><button class="danger">Turn off sign-in</button></form>
+      {% else %}
+      <p>{{ person.first_name|default:person.username }} can't sign in at the moment.</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="op" value="enable"><button>Turn sign-in back on</button></form>
+      {% endif %}
+    </div>
+  </details>
+  {% endif %}
+
+  <details class="sheet-section" open>
+    <summary>Recent activity</summary>
+    <div class="section-body">
+      {% for e in recent %}<div class="row"><span>{{ e.action }}{% if e.target_label %} · {% if e.target_url %}<a href="{{ e.target_url }}">{{ e.target_label }}</a>{% else %}{{ e.target_label }}{% endif %}{% endif %}</span><small>{{ e.at|date:"j M Y, H:i" }}</small></div>
+      {% empty %}<p class="is-empty">Nothing yet.</p>{% endfor %}
+      {% if recent %}<p><a href="{% url 'activity' %}?who={{ person.pk }}">See all of {{ person.first_name|default:person.username }}'s activity</a></p>{% endif %}
+    </div>
+  </details>
+</div>
+{% endblock %}

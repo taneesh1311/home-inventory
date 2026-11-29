@@ -1,0 +1,2 @@
+# Example only. Select the Caddy DNS module matching the authoritative zone.
+dns cloudflare {env.CF_API_TOKEN}

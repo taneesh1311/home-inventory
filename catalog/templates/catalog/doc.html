@@ -1,0 +1,13 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="grid"><section class="panel stack"><div class="section-head"><h2>{{ doc.kind }}</h2>{% include 'catalog/parts/document_state.html' %}</div>
+{% if doc.preview %}{% with first=doc.pages.0 %}<a class="preview-open" href="{% url 'file' doc.pk '0' %}" target="_blank" rel="noopener" data-quickview="{% url 'file' doc.pk '0' %}" data-mime="{{ first.mime }}" data-title="{{ first.name }}" aria-label="Quick view {{ first.name }}"><img class="preview" src="{% url 'file' doc.pk 'preview' %}" alt="Document preview"></a>{% endwith %}{% endif %}
+{% for p in doc.pages %}<div class="row file-row"><a href="{% url 'file' doc.pk forloop.counter0 %}" target="_blank" rel="noopener">{{ p.name }}<span class="sr-only"> (opens in a new tab)</span></a>
+<span class="file-actions"><button type="button" class="secondary" data-quickview="{% url 'file' doc.pk forloop.counter0 %}" data-mime="{{ p.mime }}" data-title="{{ p.name }}">Quick view</button><a class="btn secondary" href="{% url 'file' doc.pk forloop.counter0 %}" target="_blank" rel="noopener">Open in new tab</a></span></div>{% endfor %}
+{% for warning in doc.warnings %}<small>{{ warning }}</small>{% endfor %}
+</section><div class="stack">
+{% if doc.purchase %}<section class="panel"><h2>Purchase</h2><dl><dt>Retailer</dt><dd>{{ doc.purchase.retailer }}</dd><dt>Reference</dt><dd>{{ doc.purchase.reference|default:"—" }}</dd><dt>Date</dt><dd>{{ doc.purchase.date|default:"—" }}</dd><dt>Total</dt><dd>{{ doc.purchase.currency }} {{ doc.purchase.total|default_if_none:"—" }}</dd></dl>
+{% for l in doc.purchase.lines.all %}<div class="row"><span>{{ l.qty }} × {{ l.name }}</span><small>{{ l.unit_price|default_if_none:"—" }} each</small></div>{% endfor %}</section>{% endif %}
+<section class="panel"><h2>Linked items</h2>{% for item in doc.items.all %}<a class="row" href="{% url 'item' item.pk %}">{{ item.name }} <small>{{ item.grouped }}</small></a>{% empty %}{% include 'catalog/parts/empty.html' with message="No linked items" %}{% endfor %}</section>
+</div></div>
+{% endblock %}

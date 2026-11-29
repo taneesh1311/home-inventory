@@ -1,0 +1,12 @@
+.venv/
+.env
+data/
+staticfiles/
+__pycache__/
+*.pyc
+*.log
+.playwright/
+outputs/
+.venv-desktop/
+build/
+dist/

@@ -1,0 +1,13 @@
+{% with main=it.photo %}{% for d in it.documents.all %}{% if d.pk != main.pk %}<div class="row">
+{% if d.kind == "Photo" %}<a class="doc-photo" href="{% url 'file' d.pk '0' %}"><img src="{% url 'file' d.pk '0' %}" alt="Photo of {{ it.name }}" loading="lazy"><span>{{d.name}} · Photo</span></a>{% else %}<a href="{% url 'doc' d.pk %}">{{d.name}} · {{d.kind}}</a>{% endif %}
+<form method="post" action="{% url 'action' it.pk 'unlink' %}">{% csrf_token %}<input name="document" type="hidden" value="{{d.pk}}">
+<button class="text">Unlink</button>
+</form>
+</div>{% endif %}{% endfor %}{% endwith %}<div class="doc-actions"><a class="btn secondary" href="/documents/new/?item={{it.pk}}&kind=Other">Upload a document</a>{% if available %}<button type="button" class="secondary sheet-open" data-sheet="link-docs-sheet">Link a document</button>{% endif %}</div>{% if available %}
+<dialog class="pick-sheet" id="link-docs-sheet" aria-labelledby="link-docs-title">
+  <form method="post" action="{% url 'action' it.pk 'link' %}" class="sheet-form">{% csrf_token %}
+    <header class="sheet-head"><button type="button" class="text sheet-close">Cancel</button><h2 id="link-docs-title">Link documents</h2><button type="submit" class="text sheet-done" disabled data-one="document" data-many="documents">Link</button></header>
+    <input type="search" class="sheet-search" placeholder="Search documents" aria-label="Search documents" autocomplete="off">
+    <div class="pick-list">{% for d in available %}<label class="pick"><input type="checkbox" name="document" value="{{ d.pk }}"><span><strong>{{ d.name }}</strong><small>{{ d.kind }}</small></span></label>{% endfor %}<p class="is-empty pick-none" hidden>No documents match.</p></div>
+  </form>
+</dialog>{% endif %}

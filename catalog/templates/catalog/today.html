@@ -1,0 +1,23 @@
+{% extends "catalog/base.html" %}
+{% block content %}
+<div class="kpis">
+{% include 'catalog/parts/kpi.html' with label="Total items" value=count icon="inventory" %}
+<div class="kpi"><span class="meta">Total asset value {% include 'catalog/parts/icon.html' with icon="wallet" %}</span><strong>{% for v in totals %}{{ v.currency }} {{ v.amount|floatformat:2 }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</strong></div>
+{% include 'catalog/parts/kpi.html' with label="Warranties ending in 30 days" value=expiring icon="calendar" %}
+</div>
+{% if value_by_group_json %}
+<section class="panel chart-panel"><div class="section-head"><h2>Value by group</h2>{% if value_currency %}<small>{{ value_currency }}</small>{% endif %}</div>
+<div class="bar-chart" role="img" aria-label="Asset value by group" data-chart="{{ value_by_group_json }}"></div>
+</section>
+{% endif %}
+<div class="grid">
+<section class="panel"><div class="section-head"><h2>Needs attention</h2>{% include 'catalog/parts/icon.html' with icon="clock" %}</div>
+{% for due,i,kind in upcoming %}<a class="row" href="{% url 'item' i.pk %}">{{ i.name }}<small>{{ kind }} · {{ due|date:"d M" }}</small></a>{% endfor %}
+{% for item in missing %}<a class="row" href="{% url 'edit' item.pk %}">{{ item.name }}<small>{% if not item.category %}Add category{% else %}Add location{% endif %}</small></a>{% endfor %}
+{% if not upcoming and not missing %}{% include 'catalog/parts/empty.html' with message="Nothing needs attention" icon="calendar" %}{% endif %}
+</section>
+<section class="panel"><div class="section-head"><h2>Recently added</h2><a href="/inventory/">View all</a></div>
+{% for item in recent %}<a class="row" href="{% url 'item' item.pk %}"><strong>{{ item.name }}</strong><small class="code">{{ item.grouped }}</small></a>
+{% empty %}{% include 'catalog/parts/empty.html' with message="No items yet" href="/items/new/" label="Add item" %}{% endfor %}
+</section></div>
+{% endblock %}

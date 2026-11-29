@@ -1,0 +1,77 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="item-editor form-sheet item-view">
+  <aside class="tag-preview" aria-label="Label">
+    <div class="tag">
+      <span class="tag-qr has-code">{% if qr %}<img class="qr-code" src="{{ qr }}" alt="">{% endif %}</span>
+      <span class="tag-body">
+        <span class="tag-brand">{{ brand.house }}</span>
+        <strong class="tag-name">{{ it.name }}</strong>
+        <dl class="label-number"><dt>ID tag</dt><dd class="code">{{ it.grouped }}</dd></dl>
+      </span>
+    </div>
+    {% if it.archived %}
+    <div class="archived-note" role="status">
+      <strong>Archived</strong>
+      <p>Hidden from the inventory. Its label still opens this page.</p>
+      <div class="footer preview-actions">
+        <form method="post" action="{% url 'action' it.pk 'restore' %}">{% csrf_token %}<button>Restore item</button></form>
+        <form method="post" action="{% url 'action' it.pk 'delete' %}" onsubmit="return confirm('Delete {{ it.name|escapejs }} for good? Its details and history cannot be recovered.')">{% csrf_token %}<button class="danger">Delete permanently</button></form>
+      </div>
+    </div>
+    {% else %}
+    <div class="footer preview-actions"><a class="btn primary" href="{% url 'edit' it.pk %}">Edit item</a><div class="split-download"><a class="btn secondary" href="{% url 'label' it.pk %}" download>Download label</a><details class="split-menu"><summary class="btn secondary" aria-label="More download formats"><span class="chevron" aria-hidden="true"></span></summary>
+        <div class="split-options" role="menu">
+          <a role="menuitem" href="{% url 'label' it.pk %}" download>Sticker image<small>PNG, ready for the label printer</small></a>
+          <a role="menuitem" href="{% url 'label_svg' it.pk %}" download>Sticker for editing<small>SVG, sharp at any size</small></a>
+          <a role="menuitem" href="{% url 'label_pdf' it.pk %}" download>Print-ready PDF<small>20 mm page for any printer</small></a>
+          <a role="menuitem" href="{% url 'label_qr' it.pk %}" download>Plain QR code<small>PNG, black and white, no artwork</small></a>
+        </div></details></div><a class="btn secondary studio-link" href="{{ studio }}">Send to Label Studio</a><a class="btn secondary web-search" href="{{ web_search }}" target="_blank" rel="noopener noreferrer">Search the web</a>
+      <form class="archive-form" method="post" action="{% url 'action' it.pk 'archive' %}">{% csrf_token %}<button class="secondary">Archive item</button></form>
+    </div>
+    {% endif %}
+  </aside>
+  <div class="sheet">
+  <section class="sheet-general" aria-labelledby="details-title">
+    <h2 id="details-title" class="sheet-title">Details</h2>
+    <dl class="general-fields view-fields">
+      <div class="field wide"><dt>Where is it?</dt><dd{% if not it.location %} class="is-empty"{% endif %}>{{ it.location|default:"Not added yet" }}</dd></div>
+      {% with groups=it.groups.all %}{% if groups %}<div class="field wide"><dt>Groups</dt><dd class="chip-list">{% for g in groups %}<a class="group-chip" href="{% url 'inventory' %}?group={{ g.name|urlencode }}">{{ g.name }}</a>{% endfor %}</dd></div>{% endif %}{% endwith %}
+      {% if it.category %}<div class="field"><dt>Category</dt><dd>{{ it.category }}</dd></div>{% endif %}
+      {% if it.manufacturer or it.model %}<div class="field"><dt>Make and model</dt><dd>{{ it.manufacturer }}{% if it.manufacturer and it.model %} {% endif %}{{ it.model }}</dd></div>{% endif %}
+      {% if it.serial %}<div class="field"><dt>Serial number</dt><dd>{{ it.serial }}</dd></div>{% endif %}
+      {% if it.warranty_end %}<div class="field"><dt>Warranty ends</dt><dd>{{ it.warranty_end|date:"j M Y" }}</dd></div>{% endif %}
+      {% if it.cost != None %}<div class="field"><dt>Cost</dt><dd>{{ it.currency }} {{ it.cost }}</dd></div>{% endif %}
+      {% if it.line %}<div class="field"><dt>Bought</dt><dd><a href="{% url 'doc' it.line.purchase.invoice.pk %}">{{ it.line.purchase.retailer|default:"Purchase" }}{% if it.line.purchase.date %}, {{ it.line.purchase.date|date:"j M Y" }}{% endif %}{% if it.line.unit_price != None %}, {{ it.line.purchase.currency }} {{ it.line.unit_price }}{% endif %}</a></dd></div>{% endif %}
+      {% if it.photo %}<div class="field wide"><dt>Photo</dt><dd class="view-photo"><a href="{% url 'file' it.photo.pk '0' %}"><img src="{% url 'file' it.photo.pk '0' %}" alt="Photo of {{ it.name }}"></a></dd></div>{% endif %}
+    </dl>
+  </section>
+  <details class="sheet-section" open>
+    <summary>Notes</summary>
+    <div class="section-body">{% if it.notes %}<p class="notes-text">{{ it.notes|linebreaksbr }}</p>{% else %}<p class="is-empty">No notes yet. <a href="{% url 'edit' it.pk %}">Add notes</a></p>{% endif %}</div>
+  </details>
+  <details class="sheet-section"{% if it.service_due or it.events.all %} open{% endif %}>
+    <summary>Maintenance</summary>
+    <div class="section-body">
+      {% if it.service_due or it.service_interval %}<dl class="fields view-fields">
+        <div class="field"><dt>Next service</dt><dd{% if not it.service_due %} class="is-empty"{% endif %}>{{ it.service_due|date:"j M Y"|default:"Not set" }}</dd></div>
+        <div class="field"><dt>Every</dt><dd{% if not it.service_interval %} class="is-empty"{% endif %}>{% if it.service_interval %}{{ it.service_interval }} days{% else %}Not set{% endif %}</dd></div>
+      </dl>{% if it.service_due %}<p><a href="{% url 'calendar' it.pk 'service' %}">Add next service to calendar</a></p>{% endif %}{% endif %}
+      <h3 class="section-sub">History</h3>
+      {% for e in it.events.all %}<div class="row"><span>{{ e.kind }}: {{ e.description }}{% if e.cost != None %}, {{ e.cost }}{% endif %}{% if e.document %} <a href="{% url 'doc' e.document.pk %}">{{ e.document.name }}</a>{% endif %}</span><small>{{ e.date|date:"j M Y" }}</small></div>{% empty %}<p class="is-empty">Nothing logged yet.</p>{% endfor %}
+      <details class="log-service"><summary>Log a service</summary>
+        <form method="post" action="{% url 'action' it.pk 'service' %}">{% csrf_token %}{% for field in sc %}{% include 'catalog/parts/field.html' %}{% endfor %}<button>Save service entry</button></form>
+      </details>
+    </div>
+  </details>
+  <details class="sheet-section"{% if it.incoming.all or it.outgoing.all %} open{% endif %}>
+    <summary>Linked items</summary>
+    <div class="section-body link-items">{% include 'catalog/parts/detail_related.html' %}</div>
+  </details>
+  <details class="sheet-section"{% if it.documents.all %} open{% endif %}>
+    <summary>Photos and documents</summary>
+    <div class="section-body doc-links"><a href="{% url 'edit' it.pk %}">Add a photo</a>{% include 'catalog/parts/detail_documents.html' %}</div>
+  </details>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% for i in items %}
+<tr data-href="{% url 'item' i.pk %}">
+  <td class="main-cell"><div class="item-identity">
+    {% if i.photo_id %}<img class="thumb" loading="lazy" alt="" src="{% url 'file' i.photo_id '0' %}">{% else %}
+    <span class="thumb" data-category="{{ i.category|slugify }}" aria-hidden="true">{% include 'catalog/parts/icon.html' with icon='inventory' %}</span>{% endif %}
+    <div><a href="{% url 'item' i.pk %}">{{ i.name }}</a><small class="mobile-line">{{ i.grouped }}{% if i.location %} &middot; {{ i.location }}{% endif %}</small></div>
+  </div></td>
+  <td class="code">{{ i.grouped }}</td>
+  <td>{{ i.category|default:"—" }}</td><td>{{ i.location|default:"—" }}</td>
+  <td class="state-cell">{% include 'catalog/parts/badge.html' with label=i.status %}</td>
+  <td>{% if i.cost != None %}{{ i.currency }} {{ i.cost }}{% else %}—{% endif %}</td>
+</tr>
+{% endfor %}

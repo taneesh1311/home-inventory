@@ -1,0 +1,24 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="people">
+  <section class="table-panel" aria-labelledby="people-title">
+    <div class="table-head toolbar"><h2 id="people-title">Who can sign in</h2><small>{{ rows|length }} {{ rows|length|pluralize:"person,people" }}</small></div>
+    <ul class="people-list">
+      {% for r in rows %}<li><a class="person-row" href="{% url 'person' r.person.pk %}">
+        <span class="avatar" aria-hidden="true">{{ r.person.first_name|default:r.person.username|first|upper }}</span>
+        <span class="person-name"><strong>{{ r.person.first_name|default:r.person.username }}</strong><small>{{ r.person.username }}{% if r.person == user %} · you{% endif %}</small></span>
+        <span class="role-tag" data-role="{{ r.role }}">{{ r.role_label }}</span>
+        <span class="person-status{% if r.status != 'Can sign in' %} is-off{% endif %}">{% if r.status == 'Can sign in' %}{% if r.person.last_login %}Last signed in {{ r.person.last_login|date:"j M Y" }}{% else %}Never signed in{% endif %}{% else %}{{ r.status }}{% endif %}</span>
+      </a></li>{% endfor %}
+    </ul>
+  </section>
+  <details class="sheet-section add-person"{% if adding %} open{% endif %}>
+    <summary>Add a person</summary>
+    <form method="post" class="section-body person-form" novalidate>{% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}{% include 'catalog/parts/field.html' %}{% endfor %}
+      <div class="form-actions"><button>Add person</button></div>
+    </form>
+  </details>
+</div>
+{% endblock %}

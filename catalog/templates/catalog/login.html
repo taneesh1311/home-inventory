@@ -1,0 +1,16 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<section class="login panel stack">
+  <div class="brand">{% include 'catalog/parts/brand_mark.html' %}<span>{{ brand.app_name }}</span></div>
+  {% if desktop %}<h1>Open the app to continue</h1>
+  <p>Close this window and open {{ brand.app_name }} again from the Start menu or the desktop shortcut.</p>
+  {% else %}<h1>Sign in</h1>
+  <form class="fields" method="post">{% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}{% include 'catalog/parts/field.html' %}{% endfor %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label><input type="checkbox" name="remember" checked> Keep me signed in</label>
+    <button>Sign in</button>
+  </form>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="form-sheet stack">
+  {% csrf_token %}{{ form.non_field_errors }}
+  <div class="panel fields"><h2>Document details</h2>{% for field in form %}{% include 'catalog/parts/field.html' %}{% endfor %}</div>
+  <div class="panel fields"><h2>Files</h2>
+    <label class="field">Choose PDF or image files<input type="file" required multiple name="files" id="files" accept="application/pdf,image/*"></label>
+    <label class="field">Photograph a page<input type="file" id="camera" accept="image/*" capture="environment"></label>
+    <ol id="filelist"></ol>
+  </div>
+  {% include 'catalog/parts/footer.html' with cancel_url="/documents/" submit="Save document" %}
+</form>
+{% endblock %}

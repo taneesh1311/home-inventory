@@ -1,0 +1,1 @@
+<form method="post" action="{% url 'action' it.pk 'unrelate' %}">{% csrf_token %}<input type="hidden" name="relation" value="{{ r.pk }}"><button class="text">Unlink</button></form>

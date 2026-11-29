@@ -1,0 +1,1 @@
+{% if doc.state == 'queued' %}{% include 'catalog/parts/badge.html' with label="Queued" %}{% elif doc.state == 'reading' %}{% include 'catalog/parts/badge.html' with label="Processing" %}{% else %}{% include 'catalog/parts/badge.html' with label="Done" %}{% endif %}
