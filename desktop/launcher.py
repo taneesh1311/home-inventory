@@ -247,7 +247,7 @@ def start_django(data_dir, token):
     from inventory_hub import server as hub
     data_dir = Path(data_dir)
     create_layout(data_dir)
-    hosts = ",".join(["127.0.0.1", "localhost", ".local", *hub.lan_addresses()])
+    hosts = "local"  # this PC by any home-network address, even after the router changes it
     hub.configure(data_dir, desktop=True, token=token, hosts=hosts, backups=data_dir / "Backups")
     app = hub.boot()
     window_server = hub.serve(app, "127.0.0.1", 0, "web")

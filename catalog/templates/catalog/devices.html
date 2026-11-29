@@ -15,7 +15,7 @@
     </div>
     <p class="meta">Keep this computer switched on with {{ brand.app_name }} open. Addresses for a web browser:</p>
     <ul class="devices-urls">{% for url in addresses %}<li class="code">{{ url }}</li>{% endfor %}</ul>
-    <form method="post">{% csrf_token %}<button class="btn secondary" name="op" value="off">Stop phones connecting</button></form>
+    {% if loopback %}<form method="post">{% csrf_token %}<button class="btn secondary" name="op" value="off">Stop phones connecting</button></form>{% endif %}
   </section>
   {% else %}
   <form method="post" class="panel stack" aria-labelledby="off-title" novalidate>{% csrf_token %}
@@ -31,7 +31,7 @@
     <p><strong>First, choose a password</strong> for your account, <span class="code">{{ username }}</span>.</p>
     {% for field in form %}{% include 'catalog/parts/field.html' %}{% endfor %}
     {% endif %}
-    <div><button class="btn primary" name="op" value="on">Let phones connect</button></div>
+    {% if loopback %}<div><button class="btn primary" name="op" value="on">Let phones connect</button></div>{% else %}<p class="meta">Turn this on from the app on the computer.</p>{% endif %}
   </form>
   {% endif %}
 </div>

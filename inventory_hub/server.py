@@ -198,14 +198,15 @@ class Announcer:
 def run_headless():
     """`python -m inventory_hub`: the always-on server. Settings come from environment variables:
     INVENTORY_DATA (default /data), INVENTORY_PORT (8381), INVENTORY_BACKUPS (default <data>/backups),
-    INVENTORY_HOSTS (default "*": any address, since a container can't know the NAS's own address),
+    INVENTORY_HOSTS (default "local": any IP address, localhost, *.local or single-word name; add your own
+    domain after a comma, e.g. "local,inventory.example.com"),
     INVENTORY_MDNS=1 to announce on the network (needs host networking in Docker)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     data = Path(os.environ.get("INVENTORY_DATA", "/data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
     port = int(os.environ.get("INVENTORY_PORT", DEFAULT_PORT))
     backups = Path(os.environ.get("INVENTORY_BACKUPS", data / "backups"))
-    configure(data, hosts=os.environ.get("INVENTORY_HOSTS", "*"), backups=backups)
+    configure(data, hosts=os.environ.get("INVENTORY_HOSTS", "local"), backups=backups)
     app = boot()
     read_hub(data)
     server = serve(app, "0.0.0.0", port, "web")

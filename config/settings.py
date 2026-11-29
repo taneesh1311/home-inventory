@@ -4,8 +4,11 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA = Path(os.getenv("INVENTORY_DATA", BASE_DIR / "data")).resolve()
+# Create the folder before resolving: Windows only expands short (8.3) names such as RUNNER~1 for
+# folders that exist, and every "is this file inside the data folder" check compares resolved paths.
+DATA = Path(os.getenv("INVENTORY_DATA", BASE_DIR / "data"))
 DATA.mkdir(exist_ok=True, parents=True)
+DATA = DATA.resolve()
 HTTPS = os.getenv("INVENTORY_HTTPS") == "1"
 SECRET_KEY = os.getenv("INVENTORY_SECRET_KEY")
 if not SECRET_KEY:
@@ -33,9 +36,16 @@ INVENTORY_FOLDERS = ({"originals": "Documents", "previews": "Thumbnails", "brand
 # The desktop app keeps nightly backups in a Backups folder next to the data.
 INVENTORY_BACKUPS = Path(os.environ["INVENTORY_BACKUPS"]).resolve() if os.getenv("INVENTORY_BACKUPS") else None
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("INVENTORY_HOSTS","localhost,127.0.0.1,[::1]").split(",") if h.strip()]
+# "local" (the hub's default) accepts any address a home network uses: IP addresses, localhost,
+# <name>.local and single-word names like "nas". A web page can't use DNS rebinding to reach the hub,
+# because that needs a dotted public domain name, which "local" refuses. Other names are listed alongside.
+INVENTORY_LOCAL_HOSTS = "local" in ALLOWED_HOSTS
+if INVENTORY_LOCAL_HOSTS:
+    INVENTORY_EXTRA_HOSTS = [h.lower() for h in ALLOWED_HOSTS if h != "local"]
+    ALLOWED_HOSTS = ["*"]  # checked by catalog.security.LocalHosts instead
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = ["django.contrib.auth","django.contrib.contenttypes","django.contrib.sessions","django.contrib.messages","django.contrib.staticfiles","catalog"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware","whitenoise.middleware.WhiteNoiseMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","catalog.audit.AuditMiddleware","catalog.onboarding.OnboardingMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware","catalog.security.PrivateResponses"]
+MIDDLEWARE = ["catalog.security.LocalHosts","django.middleware.security.SecurityMiddleware","whitenoise.middleware.WhiteNoiseMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","catalog.audit.AuditMiddleware","catalog.onboarding.OnboardingMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware","catalog.security.PrivateResponses"]
 TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates","APP_DIRS":True,"OPTIONS":{"context_processors":["django.template.context_processors.request","django.contrib.auth.context_processors.auth","django.contrib.messages.context_processors.messages","catalog.branding.context"]}}]
 DATABASES = {"default":{"ENGINE":"django.db.backends.sqlite3","NAME":DATA/"inventory.sqlite3","OPTIONS":{"timeout":30,"transaction_mode":"IMMEDIATE"}}}
 STATIC_URL = "/static/"

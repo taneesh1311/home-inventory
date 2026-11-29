@@ -54,7 +54,26 @@ class Onboarding(HubTestCase):
         onboarding.reset()
         response = self.client.get("/api/hub/info")
         self.assertTrue(json.loads(response.content)["onboarded"])
-        self.assertEqual(response["Access-Control-Allow-Origin"], "*")
+        # Web pages can't read it; the phone app reads it natively.
+        self.assertFalse(response.has_header("Access-Control-Allow-Origin"))
+
+    def test_onboarding_cannot_create_a_second_owner(self):
+        self.client.get("/onboarding/")  # the page was open before someone else finished
+        get_user_model().objects.create_superuser("first", password=PASSWORD)
+        response = self.client.post("/onboarding/", {"house": "X", "name": "Y", "username": "second",
+                                                     "password1": PASSWORD, "password2": PASSWORD})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list(get_user_model().objects.values_list("username", flat=True)), ["first"])
+
+
+@override_settings(INVENTORY_LOCAL_HOSTS=True, INVENTORY_EXTRA_HOSTS=["inventory.example.com"], ALLOWED_HOSTS=["*"])
+class LocalHostNames(HubTestCase):
+    def test_home_network_names_work_and_public_names_do_not(self):
+        for host in ("192.168.1.50:8381", "[fe80::1]:8381", "localhost", "smith-inventory.local:8381", "nas:8381",
+                     "inventory.example.com"):
+            self.assertEqual(self.client.get("/api/hub/info", HTTP_HOST=host).status_code, 200, host)
+        for host in ("attacker.example.net", "192.168.1.50.nip.io:8381", "evil.com"):
+            self.assertEqual(self.client.get("/api/hub/info", HTTP_HOST=host).status_code, 400, host)
 
 
 TOKEN = secrets.token_urlsafe(32)
@@ -94,7 +113,12 @@ class DesktopDevices(HubTestCase):
         self.assertContains(phone.get("/login/", REMOTE_ADDR="192.168.1.20"), "Sign in")
         phone.force_login(owner)
         self.assertContains(phone.get("/inventory/", REMOTE_ADDR="192.168.1.20"), 'action="/logout/"')
+        # A phone signed in as the owner can see the page but not switch access off (or on).
         with mock.patch("inventory_hub.runtime.controller") as controller:
+            controller.urls.return_value = ["http://smith-inventory.local:8381"]
+            refused = phone.post("/settings/devices/", {"op": "off"}, REMOTE_ADDR="192.168.1.20")
+            self.assertContains(refused, "from the app on this computer")
+            controller.stop.assert_not_called()
             self.client.post("/settings/devices/", {"op": "off"})
             controller.stop.assert_called_once()
         self.assertFalse(json.loads((self.data / "hub.json").read_text())["lan"])

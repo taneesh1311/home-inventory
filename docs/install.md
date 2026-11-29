@@ -56,7 +56,7 @@ All optional, set as environment variables:
 | `INVENTORY_PORT` | `8381` | The port the hub listens on. |
 | `INVENTORY_MDNS` | off | `1` announces the hub on the home network so the phone app finds it by itself. Needs host networking. |
 | `INVENTORY_BACKUPS` | `/data/backups` | Where nightly backups go (the newest 14 are kept). Point it at a second disk or share if you can. |
-| `INVENTORY_HOSTS` | `*` | Host names the hub answers to. Leave as is unless you put it behind your own domain. |
+| `INVENTORY_HOSTS` | `local` | Names the hub answers to. `local` means any IP address, `localhost`, `<name>.local` or a one-word name like `nas`; other web addresses are refused, so a website can't trick your browser into talking to the hub. To use your own domain, add it: `local,inventory.example.com`. |
 | `TZ` | UTC | Your time zone, for dates and the nightly backup. |
 
 ### Keeping the data in a NAS folder

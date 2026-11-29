@@ -306,7 +306,7 @@ def file(request,pk,n):
         if not n.isdecimal() or int(n)>=len(doc.pages):raise Http404
         entry=doc.pages[int(n)];path=entry["path"];mime=entry["mime"];name=entry["name"]
     real=(settings.DATA/path).resolve()
-    if not real.is_relative_to(settings.DATA) or not real.is_file():raise Http404
+    if not real.is_relative_to(settings.DATA.resolve()) or not real.is_file():raise Http404
     return FileResponse(real.open("rb"),content_type=mime,filename=name)
 
 @login_required
@@ -503,7 +503,7 @@ def brand_file(request, name):
     if name not in BRAND_FILES or not branding.load(settings.DATA)["logo"]:
         raise Http404
     real = (settings.DATA / branding.folder_name() / name).resolve()
-    if not real.is_relative_to(settings.DATA) or not real.is_file():
+    if not real.is_relative_to(settings.DATA.resolve()) or not real.is_file():
         raise Http404
     response = FileResponse(real.open("rb"), content_type=BRAND_FILES[name])
     response["Cache-Control"] = "public, max-age=31536000, immutable" if request.GET.get("v") else "no-cache"
@@ -593,7 +593,9 @@ def onboarding(request):
     form = OnboardingForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
-        with transaction.atomic():
+        with transaction.atomic():  # IMMEDIATE: two people racing to claim a new hub can't both win
+            if get_user_model().objects.exists():
+                return redirect("login")
             owner = get_user_model().objects.create_superuser(data["username"], password=data["password1"],
                                                               first_name=data["name"])
         values = branding.load(settings.DATA)
@@ -617,7 +619,6 @@ def hub_info(request):
         "logo": f"/brand/icon-192.png?v={version}" if version else "/static/catalog/brand/app-192.png",
         "onboarded": not needs_onboarding(),
     }), content_type="application/json")
-    response["Access-Control-Allow-Origin"] = "*"  # the phone app checks a hub before signing in
     return response
 
 
@@ -632,7 +633,9 @@ def devices(request):
     owner = request.user
     form = NewPasswordForm(request.POST or None, user=owner)
     error = ""
-    if request.method == "POST":
+    if request.method == "POST" and not is_loopback(request):
+        error = "Turn phone access on or off from the app on this computer."
+    elif request.method == "POST":
         op = request.POST.get("op")
         if op == "on":
             if not owner.has_usable_password() and not form.is_valid():

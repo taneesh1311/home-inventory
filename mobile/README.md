@@ -65,4 +65,5 @@ npm run android    # syncs and opens the project in Android Studio
 ## Known limits (for now)
 
 - **Plain HTTP on the home network.** A hub on a LAN address can't get a trusted certificate, so the app allows `http://` (iOS `NSAllowsArbitraryLoads`, Android cleartext). Home Inventory Cloud will give every hub an HTTPS address; tighten these settings then, before an App Store release.
+- **Links open inside the app.** `allowNavigation` is `*` because a home hub can be at any address. Tighten it to the cloud hub domain once that exists.
 - **Scanning stickers inside the hub's pages** uses the browser camera, which phones only allow on HTTPS. Until the hub has HTTPS, that scanner won't open in the app; a native scanner button inside the hub pages is the next step.
