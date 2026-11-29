@@ -1,10 +1,11 @@
-# Home Inventory for Windows
+# Home Inventory for Windows and Mac
 
-The Windows app is the **same Django app** as the NAS (same pages, look and behaviour), packaged so anyone can install it on a Windows 10 or 11 PC and run it without Docker, a NAS, an account or a password. Each household chooses its own name, logo, colour and font, and its own folder for the data.
+The desktop app is the **same Django app** as the NAS (same pages, look and behaviour), packaged so anyone can install it on a Windows 10/11 PC or a Mac (macOS 12 or newer, Apple Silicon or Intel) and run it without Docker, a NAS, an account or a password. Each household chooses its own name, logo, colour and font, and its own folder for the data.
 
 ## What the person installing it sees
 
-1. They run `HomeInventory-Setup-1.0.0.exe`. It installs for that Windows user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Home Inventory`, and adds a Start-menu entry and an optional desktop shortcut.
+1. **Windows:** they run `HomeInventory-Setup-<version>.exe`. It installs for that Windows user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Home Inventory`, and adds a Start-menu entry and an optional desktop shortcut.
+   **Mac:** they open `HomeInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) and drag **Home Inventory** to Applications. Until builds are signed with a Developer ID, the first launch is blocked: open **System Settings → Privacy & Security** and press **Open Anyway** (once).
 2. On first launch a four-step setup opens in the app window, with a live preview on the right:
    - **Name**: house or family name (e.g. "Ubery"). The app name fills in as "Ubery Inventory" and can be changed.
    - **Logo** (optional): upload a PNG, JPEG or WebP. Guidance shown: square, transparent background, **at least 512 × 512 px, 1024 × 1024 ideal**, under 8 MB, simple enough to read at 16 px. The app trims empty edges, centres it on a square and makes every icon size (16, 32, 48, 180, 192, 512 px and a `.ico`).
@@ -55,6 +56,30 @@ powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 It creates `.venv-desktop` (Python 3.13) if needed, installs `requirements-desktop.txt`, runs the test suite, builds `dist\Home Inventory\Home Inventory.exe`, and, if **Inno Setup 6** is installed, `dist\HomeInventory-Setup-<version>.exe`. Bump the version in `desktop/installer.iss` and `desktop/version.txt` for each release.
 
 To try it without installing, run `dist\Home Inventory\Home Inventory.exe`. For development: `.venv-desktop\Scripts\python desktop\launcher.py` (add `--browser` to use your normal browser, `--reset` to run setup again).
+
+## The Mac app
+
+The same launcher, spec and pages; only the packaging differs.
+
+| | Windows | Mac |
+| --- | --- | --- |
+| Window | Edge WebView2 | WebKit (Safari's engine), via pywebview + PyObjC |
+| App settings and log | `%APPDATA%\HomeInventory` | `~/Library/Application Support/HomeInventory` |
+| Default data folder | `Documents\<App name>` | `~/Documents/<App name>` |
+| Package | `Setup.exe` (Inno Setup) | `.app` in a drag-to-Applications `.dmg` |
+| Build | `desktopuild.ps1` | `desktop/build-mac.sh` (on a Mac) |
+| OCR for photos | Tesseract if installed | Tesseract from Homebrew (`brew install tesseract`) if installed |
+
+**Building on the Mac mini:** install Python 3.13 (python.org installer or `brew install python@3.13`), then run `desktop/build-mac.sh`. Output: `dist/Home Inventory.app` and `dist/HomeInventory-<version>-<arch>.dmg`. GitHub Actions builds both Apple Silicon and Intel `.dmg` files on every version tag (`.github/workflows/mac.yml`).
+
+**Signing and notarizing** (removes the Open Anyway step) uses the Apple Developer membership:
+1. In Xcode → Settings → Accounts → Manage Certificates, create a **Developer ID Application** certificate.
+2. Locally: `export MAC_SIGN_IDENTITY="Developer ID Application: <name> (<team id>)"`, run `xcrun notarytool store-credentials home-inventory` once (Apple ID + an app-specific password), `export MAC_NOTARY_PROFILE=home-inventory`, then `desktop/build-mac.sh`.
+3. For GitHub builds, export the certificate as a `.p12` and add the repository secrets `MAC_CERT_P12` (base64 of the file), `MAC_CERT_PASSWORD`, `MAC_SIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD`.
+
+**macOS prompts:** turning on **Devices** may ask to allow incoming network connections and access to the local network. Allow both, or phones can't connect.
+
+**Not yet checked on a real Mac:** the build is set up and tested in CI, but the window, folder picker, Finder button and Devices switch still need a first run on the Mac mini.
 
 ## Differences from the NAS, and known gaps
 

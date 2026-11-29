@@ -6,7 +6,7 @@ Pick whichever fits the household:
 
 | Option | Best for | Phones can connect |
 |---|---|---|
-| **Windows app** | A family PC or laptop that's usually on. Easiest: a normal installer. | Yes, once you turn on **Devices** |
+| **Windows or Mac app** | A family PC, Mac or laptop that's usually on. Easiest: a normal installer. | Yes, once you turn on **Devices** |
 | **NAS** (QNAP, Synology, Unraid, TrueNAS) | Always on, low power. Recommended if you have one. | Yes |
 | **Mini PC, Raspberry Pi or any Linux machine** | A small always-on box. | Yes |
 | **Virtual machine** (Proxmox, Hyper-V, VirtualBox, ESXi) | People who already run a home server. | Yes |
@@ -15,7 +15,11 @@ Every option runs the same hub code (`inventory_hub`), so the app looks and beha
 
 ---
 
-## Windows app
+## Windows or Mac app
+
+**Mac:** download `HomeInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) from the latest release, open it and drag **Home Inventory** to Applications. The rest is the same as Windows below. See [desktop-app.md](desktop-app.md#the-mac-app) for the one-time Open Anyway step while builds are unsigned.
+
+**Windows:**
 
 1. Download `HomeInventory-Setup-<version>.exe` from the [latest release](https://github.com/taneesh1311/home-inventory/releases/latest) and run it. It installs for your Windows account only and doesn't need administrator rights.
 2. The first start asks for your house name, logo, colours, font and where to keep your files (default: `Documents\<House> Inventory`).

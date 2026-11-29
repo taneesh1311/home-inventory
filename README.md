@@ -20,6 +20,7 @@ Home Inventory is built like Home Assistant. One machine in the house runs the *
 | Run the hub on | How | |
 | --- | --- | --- |
 | **Windows PC** | `HomeInventory-Setup-<version>.exe` from [Releases](../../releases): a normal installer with a 4-step setup. | Turn on **Devices** for phones |
+| **Mac** | `HomeInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) from [Releases](../../releases): drag to Applications. | Turn on **Devices** for phones |
 | **NAS** (QNAP, Synology, Unraid) | One container: `ghcr.io/taneesh1311/home-inventory`, with the ready-made [`compose.yaml`](compose.yaml). | |
 | **Raspberry Pi, mini PC, Linux, VM** | The same container (`amd64` and `arm64`). | |
 
@@ -32,7 +33,7 @@ Step-by-step for every option: **[docs/install.md](docs/install.md)**. The hub h
 ## Documentation
 
 - [docs/install.md](docs/install.md): installing the hub on Windows, a NAS, a Raspberry Pi, Linux or a VM.
-- [docs/desktop-app.md](docs/desktop-app.md): the Windows app: setup, data folder, how it's built, building the installer.
+- [docs/desktop-app.md](docs/desktop-app.md): the Windows and Mac apps: setup, data folder, how they're built, building the installers.
 - [mobile/README.md](mobile/README.md): the iPhone/Android app, and putting test builds on your own phones.
 - [docs/phone-and-accounts-roadmap.md](docs/phone-and-accounts-roadmap.md): the plan for phone access without VPNs, iPhone/Android apps and cloud storage.
 

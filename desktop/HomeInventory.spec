@@ -1,8 +1,16 @@
-# PyInstaller build for the Windows app. Run desktop\build.ps1 rather than calling this directly.
+# PyInstaller build for the desktop app. Run desktop\build.ps1 (Windows) or desktop/build-mac.sh (Mac)
+# rather than calling this directly.
+#   Windows: dist\Home Inventory\Home Inventory.exe   (Inno Setup then makes the Setup.exe)
+#   Mac:     dist/Home Inventory.app                    (build-mac.sh then makes the .dmg)
+import re
+import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 root = Path(SPECPATH).parent
+mac = sys.platform == "darwin"
+version = re.search(r'VERSION = "([^"]+)"', (root / "inventory_hub" / "__init__.py").read_text()).group(1)
+
 datas = [
     (str(root / "catalog" / "templates"), "catalog/templates"),
     (str(root / "catalog" / "static"), "catalog/static"),
@@ -12,17 +20,44 @@ datas = [
 ]
 datas += collect_data_files("django", excludes=["**/locale/**"])  # forms/templates Django renders itself
 datas += collect_data_files("webview")
-hidden = (collect_submodules("catalog", filter=lambda name: ".test_" not in name) + collect_submodules("config") + collect_submodules("inventory_hub") + collect_submodules("zeroconf") + collect_submodules("django.contrib.auth")
+hidden = (collect_submodules("catalog", filter=lambda name: ".test_" not in name) + collect_submodules("config")
+          + collect_submodules("inventory_hub") + collect_submodules("zeroconf") + collect_submodules("django.contrib.auth")
           + collect_submodules("django.contrib.sessions") + collect_submodules("django.contrib.messages")
           + collect_submodules("django.contrib.contenttypes") + collect_submodules("django.contrib.staticfiles")
           + ["whitenoise.middleware", "pypdf", "pypdfium2", "pillow_heif", "zxingcpp", "qrcode", "waitress", "ifaddr"])
-tools = root / "desktop" / "tools"  # optional: tesseract\ and poppler\ copied in by build.ps1 -WithOcr
+if mac:
+    hidden += ["webview.platforms.cocoa"]
+tools = root / "desktop" / "tools"  # optional: tesseract/ and poppler/ copied in by the build script
 if tools.is_dir():
     datas.append((str(tools), "tools"))
 
+tests = ["catalog.test_labels", "catalog.test_people", "catalog.test_redesign", "catalog.test_studio",
+         "catalog.test_workflow", "catalog.test_branding", "catalog.test_hub"]
 a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root)], datas=datas, hiddenimports=hidden,
-             excludes=["gunicorn", "tkinter", "catalog.test_labels", "catalog.test_people", "catalog.test_redesign", "catalog.test_studio", "catalog.test_workflow", "catalog.test_branding", "catalog.test_hub", "matplotlib", "numpy.tests", "IPython"], noarchive=False)
+             excludes=["gunicorn", "tkinter", "matplotlib", "numpy.tests", "IPython", *tests], noarchive=False)
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Home Inventory", icon=str(root / "desktop" / "assets" / "app.ico"),
-          console=False, version=str(root / "desktop" / "version.txt"))
+# On a Mac PyInstaller turns the 1024 px PNG into an .icns.
+icon = (root / "catalog" / "static" / "catalog" / "brand" / "app-1024.png") if mac else (root / "desktop" / "assets" / "app.ico")
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Home Inventory", icon=str(icon), console=False,
+          **({} if mac else {"version": str(root / "desktop" / "version.txt")}))
 coll = COLLECT(exe, a.binaries, a.datas, name="Home Inventory")
+
+if mac:
+    app = BUNDLE(
+        coll, name="Home Inventory.app", icon=str(icon), bundle_identifier="com.homeinventory.desktop",
+        version=version,
+        info_plist={
+            "CFBundleDisplayName": "Home Inventory",
+            "CFBundleShortVersionString": version,
+            "CFBundleVersion": version,
+            "LSMinimumSystemVersion": "12.0",
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            "NSHighResolutionCapable": True,
+            "NSHumanReadableCopyright": "Copyright © 2026",
+            # Phones on the Wi-Fi: serving the app and announcing it (Bonjour) when Devices is on.
+            "NSLocalNetworkUsageDescription": "Lets phones on your Wi-Fi find and open your inventory.",
+            "NSBonjourServices": ["_home-inventory._tcp"],
+            # The Documents folder is the default place for the household's data.
+            "NSDocumentsFolderUsageDescription": "Your inventory's database and documents are kept in a folder you choose.",
+        },
+    )

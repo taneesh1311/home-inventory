@@ -59,7 +59,7 @@
     <h2 id="folder-title">Where your data lives</h2>
     <dl><dt>Data folder</dt><dd class="code">{{ data_folder }}</dd>{% if backups_folder %}<dt>Nightly backups</dt><dd class="code">{{ backups_folder }}</dd>{% endif %}</dl>
     <p class="meta">Documents, photos, thumbnails and the database are all in this folder. Let the app manage the files inside, and copy the Backups folder to another drive now and then.</p>
-    <div><button class="btn secondary" name="op" value="open-folder">Open in File Explorer</button></div>
+    <div><button class="btn secondary" name="op" value="open-folder">Open in {{ folder_app }}</button></div>
   </form>
   {% endif %}
 {% endblock %}

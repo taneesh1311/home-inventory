@@ -1,15 +1,16 @@
-"""Home Inventory for Windows: the same Django app, running privately on this PC in its own window.
+"""Home Inventory for Windows and Mac: the same Django app, running privately on this computer in its own window.
 
 What happens when someone opens the app:
   1. First run only: a setup wizard asks for the house name, logo, colour, font and data folder,
-     then remembers the folder in %APPDATA%\\HomeInventory\\config.json.
-  2. Django starts on 127.0.0.1 (never reachable from other devices) with waitress as the web server.
+     then remembers the folder in config.json in the app folder (%APPDATA%\\HomeInventory on Windows,
+     ~/Library/Application Support/HomeInventory on a Mac).
+  2. The hub (inventory_hub) starts on 127.0.0.1 (not reachable from other devices) with waitress.
   3. The document reader (the NAS "worker") and the nightly backup run as background threads.
-  4. A native window (Microsoft Edge WebView2, built into Windows 10/11) opens the app, signed in
+  4. A native window (Edge WebView2 on Windows, WebKit on a Mac) opens the app, signed in
      with a one-time launch token, so there is no account or password to manage.
 Closing the window stops everything.
 
-Run from source:  .venv-desktop\\Scripts\\python desktop\\launcher.py  [--browser] [--reset]
+Run from source, inside .venv-desktop:  python desktop/launcher.py  [--browser] [--reset]
 """
 import base64
 import ctypes
@@ -18,6 +19,7 @@ import json
 import logging
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -34,19 +36,28 @@ ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 SETUP_DIR = ROOT / "desktop" / "setup"
 STYLE = ROOT / "catalog" / "static" / "catalog" / "style.css"
 log = logging.getLogger("inventory.desktop")
+IS_MAC = sys.platform == "darwin"
+IS_WINDOWS = os.name == "nt"
 
 
 # ---------- small helpers ----------
 
 def app_folder():
-    folder = Path(os.environ.get("APPDATA") or Path.home()) / APP_ID
+    """Settings, logs and the window's storage (not the household's data)."""
+    if IS_WINDOWS:
+        base = Path(os.environ.get("APPDATA") or Path.home())
+    elif IS_MAC:
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    folder = base / APP_ID
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
 
 def documents_folder():
     """The user's real Documents folder, even when OneDrive has moved it."""
-    if os.name == "nt":
+    if IS_WINDOWS:
         try:
             folder_id = uuid.UUID("{FDD39AD0-238F-46AF-ADB4-6C85480369C7}")  # FOLDERID_Documents
             guid = (ctypes.c_byte * 16).from_buffer_copy(folder_id.bytes_le)
@@ -80,10 +91,19 @@ def open_in_browser(url):
 
 
 def message_box(text, title=PRODUCT):
-    if os.name == "nt":
+    if IS_WINDOWS:
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)
-    else:
-        print(text, file=sys.stderr)
+        return
+    print(text, file=sys.stderr)
+    if IS_MAC:
+        # The text and title go in as arguments, never into the script itself.
+        script = ('on run argv\n display dialog (item 1 of argv) with title (item 2 of argv) '
+                  'buttons {"OK"} default button 1 with icon caution\nend run')
+        try:
+            subprocess.run(["osascript", "-e", script, text, title], timeout=600, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
 
 
 def run_python_snippet():
@@ -117,8 +137,11 @@ def setup_logging():
 
 def add_ocr_tools_to_path():
     """Use Tesseract (image OCR) and Poppler (PDF previews) when they are bundled or installed."""
-    candidates = [ROOT / "tools" / "tesseract", ROOT / "tools" / "poppler" / "bin",
-                  Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR"]
+    candidates = [ROOT / "tools" / "tesseract", ROOT / "tools" / "poppler" / "bin"]
+    if IS_WINDOWS:
+        candidates.append(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR")
+    if IS_MAC:  # apps opened from Finder don't get Homebrew's PATH
+        candidates += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
     extra = [str(p) for p in candidates if p.is_dir()]
     if extra:
         os.environ["PATH"] = os.pathsep.join([*extra, os.environ.get("PATH", "")])
@@ -200,7 +223,8 @@ class Setup:
             raise ValueError("Choose where to keep your inventory.")
         folder = Path(os.path.expandvars(folder)).expanduser()
         if not folder.is_absolute():
-            raise ValueError("Choose a full folder path, like C:\\Users\\you\\Documents\\Home Inventory.")
+            example = r"C:\Users\you\Documents\Home Inventory" if IS_WINDOWS else "/Users/you/Documents/Home Inventory"
+            raise ValueError(f"Choose a full folder path, like {example}.")
         try:
             folder.mkdir(parents=True, exist_ok=True)
             probe = folder / ".write-test"
@@ -230,10 +254,10 @@ def create_layout(folder):
     if not readme.exists():
         readme.write_text(
             "This folder belongs to your Home Inventory app.\n\n"
-            "  Documents\\   invoices, manuals and photos you added (stored by fingerprint, named in the app)\n"
-            "  Thumbnails\\  small previews of each document\n"
-            "  Branding\\    your logo and the icons made from it\n"
-            "  Backups\\     one backup ZIP per day, the newest 14 kept\n"
+            f"  Documents{os.sep}   invoices, manuals and photos you added (stored by fingerprint, named in the app)\n"
+            f"  Thumbnails{os.sep}  small previews of each document\n"
+            f"  Branding{os.sep}    your logo and the icons made from it\n"
+            f"  Backups{os.sep}     one backup ZIP per day, the newest 14 kept\n"
             "  inventory.sqlite3  the database (items, groups, purchases)\n\n"
             "Add, rename and delete things in the app, not here. To be safe, copy the Backups folder\n"
             "to another drive or cloud storage now and then.\n", encoding="utf-8")
@@ -242,7 +266,7 @@ def create_layout(folder):
 # ---------- the app itself ----------
 
 def start_django(data_dir, token):
-    """Start the shared hub (inventory_hub) the Windows way: a private server for this window on a
+    """Start the shared hub (inventory_hub) the desktop way: a private server for this window on a
     random loopback port, plus the home-network server on 8381 when phones are allowed to connect."""
     from inventory_hub import server as hub
     data_dir = Path(data_dir)
@@ -280,7 +304,7 @@ def window_title(data_dir):
 
 
 SPLASH = """<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;height:100vh;
-font:600 16px 'Segoe UI',sans-serif;background:#F4F2EA;color:#2E3527">Opening your inventory…</body>"""
+font:600 16px 'Segoe UI',-apple-system,system-ui,sans-serif;background:#F4F2EA;color:#2E3527">Opening your inventory…</body>"""
 
 
 def main():

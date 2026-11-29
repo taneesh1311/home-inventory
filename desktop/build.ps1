@@ -17,7 +17,7 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE) { throw 'Tests failed; not building.' }
     Remove-Item Env:INVENTORY_DATA
 }
-& $python -m PyInstaller --noconfirm --clean --distpath dist --workpath build desktop\HomeInventory.spec
+& $python -m PyInstaller --noconfirm --clean --distpath dist --workpath (Join-Path $env:TEMP 'home-inventory-build') desktop\HomeInventory.spec  # scratch outside OneDrive, which locks files while syncing
 if ($LASTEXITCODE) { throw 'PyInstaller failed.' }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1

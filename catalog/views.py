@@ -536,8 +536,9 @@ def brand_settings(request):
     current = branding.load(settings.DATA)
     error = ""
     if request.method == "POST":
-        if request.POST.get("op") == "open-folder" and settings.INVENTORY_DESKTOP:
-            os.startfile(settings.DATA)  # noqa: only on Windows, only the household's own folder
+        if request.POST.get("op") == "open-folder" and settings.INVENTORY_DESKTOP and is_loopback(request):
+            from inventory_hub.server import open_folder
+            open_folder(settings.DATA)  # only the household's own folder, only from the app window
             return redirect("branding")
         values = {**current, **{k: request.POST.get(k, "") for k in ("house", "app_name", "accent", "font", "sticker_base")}}
         try:

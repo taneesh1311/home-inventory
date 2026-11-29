@@ -44,6 +44,16 @@ def write_hub(data_dir, values):
     os.replace(temporary, path)
 
 
+def open_folder(path):
+    """Show a folder in File Explorer (Windows) or Finder (Mac)."""
+    import subprocess
+    import sys
+    if os.name == "nt":
+        os.startfile(path)  # noqa: S606
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+
+
 # ---------- network ----------
 
 def lan_addresses():

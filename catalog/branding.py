@@ -10,6 +10,7 @@ app starts.
 import colorsys
 import io
 import json
+import sys
 import os
 import re
 from pathlib import Path
@@ -27,7 +28,7 @@ DEFAULTS = {
 # Fonts that ship with Windows, each with fallbacks for iPhone, Mac and Android.
 FONTS = {
     "inter": ("Clean (Inter / Segoe UI)", 'Inter,"Segoe UI",Arial,sans-serif'),
-    "segoe": ("Windows (Segoe UI)", '"Segoe UI",system-ui,-apple-system,Arial,sans-serif'),
+    "segoe": ("System (Segoe UI / San Francisco)", '"Segoe UI",system-ui,-apple-system,Arial,sans-serif'),
     "rounded": ("Friendly (Candara)", 'Candara,"Segoe UI",ui-rounded,"SF Pro Rounded",sans-serif'),
     "humanist": ("Humanist (Trebuchet)", '"Trebuchet MS","Segoe UI",Helvetica,sans-serif'),
     "geometric": ("Geometric (Bahnschrift)", 'Bahnschrift,"DIN Alternate","Segoe UI",sans-serif'),
@@ -312,6 +313,7 @@ def context(request):
             "dark_bg": dark_bg,
         },
         "desktop": settings.INVENTORY_DESKTOP,
+        "folder_app": "Finder" if sys.platform == "darwin" else "File Explorer",
         # In the Windows app: is this the app's own window, and may phones connect?
         "loopback": request.META.get("REMOTE_ADDR", "") in ("127.0.0.1", "::1"),
         "lan": settings.INVENTORY_DESKTOP and _lan(settings.DATA),
