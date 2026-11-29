@@ -28,6 +28,9 @@ hidden = (collect_submodules("catalog", filter=lambda name: ".test_" not in name
           + ["whitenoise.middleware", "pypdf", "pypdfium2", "pillow_heif", "zxingcpp", "qrcode", "waitress", "ifaddr"])
 if mac:
     hidden += ["webview.platforms.cocoa"]
+cloud_url = root / "inventory_hub" / "cloud_url.txt"  # Away from home service address, written by CI
+if cloud_url.is_file():
+    datas.append((str(cloud_url), "inventory_hub"))
 tools = root / "desktop" / "tools"  # cloudflared/ (and optionally tesseract/, poppler/), fetched by the build script
 if tools.is_dir():
     datas.append((str(tools), "tools"))

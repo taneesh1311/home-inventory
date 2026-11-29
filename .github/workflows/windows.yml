@@ -15,6 +15,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Home Inventory Cloud address (from the INVENTORY_CLOUD_URL secret, kept out of the source)
+        shell: bash
+        env:
+          CLOUD_URL: ${{ secrets.INVENTORY_CLOUD_URL }}
+        run: if [ -n "$CLOUD_URL" ]; then printf '%s
+' "$CLOUD_URL" > inventory_hub/cloud_url.txt; fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

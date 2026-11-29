@@ -33,6 +33,7 @@ from .server import port_free, read_hub, serve, write_hub
 log = logging.getLogger("inventory.cloud")
 REMOTE_PORT = 8382          # the tunnel's configuration points here (see cloud/src/index.js)
 controller = None
+URL_FILE = Path(__file__).resolve().parent / "cloud_url.txt"
 
 
 class CloudError(Exception):
@@ -40,7 +41,14 @@ class CloudError(Exception):
 
 
 def service_url():
-    url = os.environ.get("INVENTORY_CLOUD_URL", "").strip().rstrip("/")
+    """INVENTORY_CLOUD_URL, else the address the build baked in (inventory_hub/cloud_url.txt, not in git)."""
+    url = os.environ.get("INVENTORY_CLOUD_URL", "").strip()
+    if not url:
+        try:
+            url = URL_FILE.read_text(encoding="utf-8").strip()
+        except OSError:
+            url = ""
+    url = url.rstrip("/")
     if url.startswith("https://") or url.startswith(("http://127.0.0.1", "http://localhost")):
         return url
     return ""

@@ -13,3 +13,5 @@ dist/
 desktop/tools/
 cloud/.wrangler/
 node_modules/
+cloud/wrangler.local.toml
+inventory_hub/cloud_url.txt

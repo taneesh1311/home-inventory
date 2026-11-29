@@ -1,4 +1,5 @@
-# Home Inventory Cloud. Set DOMAIN, CF_ACCOUNT_ID, CF_ZONE_ID and the D1 database_id, then see README.md.
+# Home Inventory Cloud: the public template. For a real deployment copy it to wrangler.local.toml (not committed),
+# fill in DOMAIN, CF_ACCOUNT_ID and the D1 database_id, and deploy with  npx wrangler deploy -c wrangler.local.toml
 name = "home-inventory-cloud"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -10,7 +11,7 @@ routes = [{ pattern = "example.app", custom_domain = true }]
 [vars]
 DOMAIN = "example.app"
 CF_ACCOUNT_ID = "your-cloudflare-account-id"
-CF_ZONE_ID = "the-zone-id-of-DOMAIN"
+# CF_ZONE_ID is optional: the Worker looks the zone up from DOMAIN.
 # CF_API_TOKEN is a secret: npx wrangler secret put CF_API_TOKEN
 
 [[d1_databases]]

@@ -32,9 +32,10 @@ class CloudTestCase(HubTestCase):
         hosts = override_settings(ALLOWED_HOSTS=["testserver", HOST])  # what cloud._allow_host does when on
         hosts.enable()
         self.addCleanup(hosts.disable)
-        patcher = mock.patch.object(cloud, "controller", None)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (mock.patch.object(cloud, "controller", None),
+                        mock.patch.object(cloud, "URL_FILE", self.data / "no-cloud-url.txt")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def link(self, **changes):
         hub = read_hub(self.data)
@@ -176,6 +177,13 @@ class AwayFromHomePage(CloudTestCase):
 
 
 class CloudService(CloudTestCase):
+    def test_build_can_bake_in_the_address(self):
+        (self.data / "no-cloud-url.txt").write_text("https://example.app/\n")
+        with mock.patch.dict("os.environ", {"INVENTORY_CLOUD_URL": ""}):
+            self.assertEqual(cloud.service_url(), "https://example.app")
+        with mock.patch.dict("os.environ", {"INVENTORY_CLOUD_URL": "https://other.example"}):
+            self.assertEqual(cloud.service_url(), "https://other.example")
+
     def test_service_must_be_https(self):
         for url, expected in (("https://example.app/", "https://example.app"), ("http://example.app", ""),
                               ("http://127.0.0.1:8799", "http://127.0.0.1:8799"), ("", "")):

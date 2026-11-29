@@ -15,18 +15,18 @@ The hub runs `cloudflared` with that tunnel token. The tunnel carries `https://<
 
 You need a Cloudflare account and a domain on it (the product domain, e.g. `example.app`).
 
-1. In `wrangler.toml`, set `DOMAIN`, `CF_ACCOUNT_ID`, `CF_ZONE_ID` and the route's `pattern` (the bare domain).
+1. Copy `wrangler.toml` to `wrangler.local.toml` (ignored by git) and set `DOMAIN`, `CF_ACCOUNT_ID` and the route's `pattern` (the bare domain). Use `-c wrangler.local.toml` with every command below.
 2. Create the database and put its id in `wrangler.toml`:
    ```
    npx wrangler d1 create home-inventory-cloud
    npx wrangler d1 execute home-inventory-cloud --remote --file schema.sql
    ```
-3. Create an API token (Cloudflare dashboard → My Profile → API Tokens) with **Account → Cloudflare Tunnel → Edit** and **Zone → DNS → Edit** for the domain, then:
+3. Create an API token (Cloudflare dashboard → My Profile → API Tokens) with **Account → Cloudflare Tunnel → Edit** and **Zone → DNS → Edit** and **Zone → Zone → Read** for the domain, then:
    ```
    npx wrangler secret put CF_API_TOKEN
    npx wrangler deploy
    ```
-4. Point hubs at it: build the apps with `INVENTORY_CLOUD_URL=https://<DOMAIN>` (for Docker, an environment variable) and set `CLOUD` in `mobile/www/app.js`.
+4. Point hubs at it: add a GitHub Actions secret `INVENTORY_CLOUD_URL` = `https://<DOMAIN>` (CI writes it into `inventory_hub/cloud_url.txt` for the Windows, Mac and Docker builds; locally, create that file). A running hub can also be given the environment variable `INVENTORY_CLOUD_URL`. For the phone app, set `CLOUD` in `mobile/www/app.js` in your local build.
 
 Until `INVENTORY_CLOUD_URL` is set, the hub's Away from home page says the feature isn't available yet.
 

@@ -130,6 +130,17 @@ async function cloudflare(env, method, path, body) {
   return data.result;
 }
 
+let zoneId = "";
+async function zone(env) {        // CF_ZONE_ID if set, otherwise looked up from DOMAIN once
+  if (env.CF_ZONE_ID) return env.CF_ZONE_ID;
+  if (!zoneId) {
+    const zones = await cloudflare(env, "GET", `/zones?name=${encodeURIComponent(env.DOMAIN)}`);
+    if (!zones.length) throw new Error(`No Cloudflare zone for ${env.DOMAIN}`);
+    zoneId = zones[0].id;
+  }
+  return zoneId;
+}
+
 async function createTunnel(env, hubId, hostname) {
   if (env.DEV_FAKE_TUNNEL === "1") return { id: `dev-${hubId}`, token: "dev-token" };
   const account = `/accounts/${env.CF_ACCOUNT_ID}`;
@@ -138,7 +149,7 @@ async function createTunnel(env, hubId, hostname) {
     await cloudflare(env, "PUT", `${account}/cfd_tunnel/${tunnel.id}/configurations`, {
       config: { ingress: [{ hostname, service: "http://localhost:8382" }, { service: "http_status:404" }] },
     });
-    await cloudflare(env, "POST", `/zones/${env.CF_ZONE_ID}/dns_records`, {
+    await cloudflare(env, "POST", `/zones/${await zone(env)}/dns_records`, {
       type: "CNAME", name: hostname, content: `${tunnel.id}.cfargotunnel.com`, proxied: true, comment: "Home Inventory hub",
     });
   } catch (problem) {
