@@ -85,9 +85,9 @@ A fully native SwiftUI/Kotlin rewrite isn't needed to start; individual screens 
 
 1. ~~**Hub everywhere:** one hub for Windows, Docker and Linux; onboarding; discovery; Devices switch.~~ Done.
 2. ~~**Mobile app, home Wi-Fi:** find hub (mDNS, QR, address), remember it, open it, switch homes.~~ Done; first device test on the Mac mini.
-3. **Home Inventory Cloud:** accounts, households, the hub directory, tunnel provisioning (Cloudflare Worker + D1). Needs the product name and domain.
-4. **Hub side:** a Turn on away-from-home access button, bundled `cloudflared` (Windows) / tunnel in the container (Docker), trusted cloud sign-in tokens, family invites. The Windows app keeps running in the system tray when its window is closed, and starts with Windows.
-5. **Mobile app, anywhere:** sign in with the cloud account, connect through the tunnel (HTTPS, so the in-page scanner works), native scanner button, then TestFlight and an Android APK for friends.
+3. ~~**Home Inventory Cloud:** accounts, the hub directory, tunnel provisioning, sticker redirects (Cloudflare Worker + D1).~~ Built in `cloud/`. Deploying it needs the product name and domain.
+4. **Hub side:** ~~the Away from home page, bundled `cloudflared` (Windows, Mac, Docker), the tunnel's private server with remote-request rules.~~ Built. Still to do: bundled `cloudflared` (Windows) / tunnel in the container (Docker), trusted cloud sign-in tokens, family invites. The Windows app keeps running in the system tray when its window is closed, and starts with Windows.
+5. **Mobile app, anywhere:** ~~sign in with the cloud account, remember the HTTPS address and fall back to it off the Wi-Fi.~~ Built (hidden until `CLOUD` is set). Still to do: native scanner button, then TestFlight and an Android APK for friends.
 6. **Paid storage:** encrypted R2 backups, then documents.
 
 ## Open questions

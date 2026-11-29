@@ -9,7 +9,7 @@ How it finds the hub:
 
 The app reopens the last home on launch. Inside a home, the extra house-shaped button in the top bar goes back to the list (**Switch home**). If a hub gets a new address from the router, the app follows it automatically when it sees the hub on the Wi-Fi again.
 
-Away from home (mobile data) needs Home Inventory Cloud, which isn't built yet: see [../docs/phone-and-accounts-roadmap.md](../docs/phone-and-accounts-roadmap.md).
+Away from home: once the hub has it turned on, the app remembers the hub's HTTPS address and uses it whenever the home Wi-Fi isn't reachable. The **Sign in** option (find your homes with a Home Inventory Cloud account) appears once `CLOUD` in `www/app.js` is set to the service's address: see [../cloud/README.md](../cloud/README.md).
 
 ## Layout
 

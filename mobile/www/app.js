@@ -6,6 +6,8 @@ const SERVICE = '_home-inventory._tcp.';
 const PORT = 8381;
 const KEY = 'home-inventory.hubs';
 const LAST = 'home-inventory.last';
+// Home Inventory Cloud (Away from home). Empty until the service is launched; the sign-in stays hidden.
+const CLOUD = '';
 const plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
 const $ = id => document.getElementById(id);
 
@@ -42,22 +44,35 @@ async function hubInfo(url, timeout = 4000) {
   } finally { clearTimeout(timer); }
 }
 
-function remember(url, info) {
-  const hub = { id: info.id, url, name: info.name, house: info.house, accent: info.accent, logo: info.logo ? url + info.logo : '' };
+// A hub has its home-network address (url) and, with Away from home on, an https address (remote).
+function remember(url, info, local) {
+  const before = saved().find(h => h.id === info.id) || {};
+  const remote = /^https:\/\//.test(info.remote || '') ? info.remote : '';
+  const home = local || (url === remote ? before.url || url : url);
+  const hub = { id: info.id, url: home, remote, name: info.name, house: info.house, accent: info.accent,
+                logo: info.logo ? url + info.logo : '' };
   store([hub, ...saved().filter(h => h.id !== info.id)]);
   localStorage.setItem(LAST, info.id);
   return hub;
 }
 
-async function connect(address) {
+// Home network first (quick), then the https address: the same app works on Wi-Fi and on mobile data.
+async function reach(urls, timeout) {
+  for (const url of urls.filter(Boolean)) {
+    try { return { url, info: await hubInfo(url, timeout) }; } catch { /* try the next one */ }
+  }
+  return null;
+}
+
+async function connect(address, remote = '') {
   const url = normalise(address);
   if (!url) { status('That doesn\'t look like an address.', true); return; }
   status('Connecting to ' + url.replace(/^https?:\/\//, '') + '…');
-  try {
-    const info = await hubInfo(url);
-    remember(url, info);
-    location.href = url + '/';
-  } catch {
+  const found = await reach([url, normalise(remote)], 4000);
+  if (found) {
+    remember(found.url, found.info, url.startsWith('http://') ? url : '');
+    location.href = found.url + '/';
+  } else {
     status('Couldn\'t reach Home Inventory at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
   }
 }
@@ -73,7 +88,7 @@ function hubButton(hub, subtitle) {
   text.append(Object.assign(document.createElement('strong'), { textContent: hub.name || 'Home Inventory' }),
               Object.assign(document.createElement('small'), { textContent: subtitle }));
   button.append(mark, text);
-  button.addEventListener('click', () => connect(hub.url));
+  button.addEventListener('click', () => connect(hub.url, hub.remote));
   return button;
 }
 
@@ -149,11 +164,40 @@ async function scan() {
     const { barcodes } = await scanner.scan({ formats: ['QR_CODE'] });
     const value = barcodes && barcodes[0] && barcodes[0].rawValue;
     if (!value) return;
-    let address = value;
-    try { address = JSON.parse(value).hub || value; } catch { /* a plain address */ }
-    connect(address);
+    let address = value, remote = '';
+    try { const code = JSON.parse(value); address = code.hub || value; remote = code.remote || ''; } catch { /* a plain address */ }
+    connect(address, remote);
   } catch (error) {
     if (!/cancel/i.test(String(error && error.message))) status('Couldn\'t scan: ' + (error && error.message || error), true);
+  }
+}
+
+// ---------- Away from home: sign in to Home Inventory Cloud to find the household's homes ----------
+
+async function cloudSignIn(email, password) {
+  status('Signing in…');
+  try {
+    const call = async (path, options) => {
+      const response = await fetch(CLOUD + path, { ...options, cache: 'no-store' });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || 'Home Inventory Cloud answered ' + response.status);
+      return body;
+    };
+    const { token } = await call('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                   body: JSON.stringify({ email, password, create: false }) });
+    const { hubs } = await call('/api/hubs', { headers: { Authorization: 'Bearer ' + token } });
+    if (!hubs.length) { status('No homes are linked to this account yet. Turn on Away from home on the hub first.', true); return; }
+    let added = 0;
+    for (const hub of hubs) {
+      if (!/^https:\/\//.test(hub.url)) continue;
+      try { remember(hub.url, await hubInfo(hub.url, 6000)); added++; } catch { /* that hub is switched off */ }
+    }
+    $('cloud-password').value = '';
+    drawSaved();
+    status(added ? 'Found ' + added + (added === 1 ? ' home.' : ' homes.') + ' Tap one to open it.'
+                 : 'Your homes are linked but not reachable right now. Is the hub switched on?', !added);
+  } catch (error) {
+    status(String(error && error.message || 'Couldn\'t sign in.'), true);
   }
 }
 
@@ -161,6 +205,13 @@ async function scan() {
 
 $('scan').addEventListener('click', scan);
 $('manual').addEventListener('submit', event => { event.preventDefault(); connect($('address').value); });
+if (CLOUD) {
+  $('cloud-section').hidden = false;
+  $('cloud').addEventListener('submit', event => {
+    event.preventDefault();
+    cloudSignIn($('cloud-email').value.trim(), $('cloud-password').value);
+  });
+}
 drawSaved();
 discover();
 
@@ -170,11 +221,12 @@ discover();
   const last = saved().find(h => h.id === localStorage.getItem(LAST));
   if (!last) return;
   status('Opening ' + (last.name || 'your home') + '…');
-  try {
-    const info = await hubInfo(last.url, 2500);
-    remember(last.url, info);
-    location.href = last.url + '/';
-  } catch {
-    status((last.name || 'Your home') + ' isn\'t reachable right now. Is the hub switched on, and is this phone on the same Wi-Fi?', true);
+  const found = await reach([last.url, last.remote], 2500);
+  if (found) {
+    remember(found.url, found.info, last.url);
+    location.href = found.url + '/';
+  } else {
+    status((last.name || 'Your home') + ' isn\'t reachable right now. Is the hub switched on' +
+           (last.remote ? '?' : ', and is this phone on the same Wi-Fi?'), true);
   }
 })();

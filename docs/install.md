@@ -111,7 +111,7 @@ Create a small Debian or Ubuntu Server VM (2 CPUs, 2 GB RAM, 20 GB disk plus roo
 
 - **The phone app** finds hubs on the same Wi-Fi by itself, or you scan the QR code on the hub's **Devices** page.
 - **A browser** can use the machine's address, e.g. `http://192.168.1.50:8381`. When network announcements are on, `http://<house>-inventory.local:8381` also works on most computers and iPhones.
-- **Away from home** (phone access over mobile data, with no VPN or router changes) is coming with Home Inventory Cloud. See [phone-and-accounts-roadmap.md](phone-and-accounts-roadmap.md).
+- **Away from home** (phone access over mobile data, with no VPN or router changes) is on the globe button for admins. It needs Home Inventory Cloud (`INVENTORY_CLOUD_URL`), see [../cloud/README.md](../cloud/README.md). The container already includes `cloudflared`.
 
 ## Updating
 

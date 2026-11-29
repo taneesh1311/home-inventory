@@ -283,6 +283,8 @@ def start_django(data_dir, token):
             runtime.controller.start()
         except OSError:
             log.exception("Could not reopen the home-network connection")
+    from inventory_hub import cloud
+    cloud.install(app, data_dir)  # Away from home, if it was turned on
     return window_server, f"http://127.0.0.1:{window_server.effective_port}"
 
 
@@ -388,6 +390,9 @@ def main():
         from inventory_hub import runtime
         if runtime.controller:
             runtime.controller.stop()
+        from inventory_hub import cloud
+        if cloud.controller:
+            cloud.controller.stop()  # also ends cloudflared
         state["server"].close()
         (app_folder() / "running.json").unlink(missing_ok=True)
 

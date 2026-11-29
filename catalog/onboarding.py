@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.shortcuts import redirect
 
-OPEN = ("/onboarding/", "/static/", "/api/", "/brand/", "/manifest.webmanifest", "/sw.js", "/_desktop/")
+OPEN = ("/onboarding/", "/help/", "/static/", "/api/", "/brand/", "/manifest.webmanifest", "/sw.js", "/_desktop/")
 _ready = False
 
 

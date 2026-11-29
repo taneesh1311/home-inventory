@@ -16,6 +16,7 @@ datas = [
     (str(root / "catalog" / "static"), "catalog/static"),
     (str(root / "catalog" / "artwork"), "catalog/artwork"),
     (str(root / "catalog" / "label_glyphs.json"), "catalog"),
+    (str(root / "catalog" / "help"), "catalog/help"),
     (str(root / "desktop" / "setup"), "desktop/setup"),
 ]
 datas += collect_data_files("django", excludes=["**/locale/**"])  # forms/templates Django renders itself
@@ -27,12 +28,13 @@ hidden = (collect_submodules("catalog", filter=lambda name: ".test_" not in name
           + ["whitenoise.middleware", "pypdf", "pypdfium2", "pillow_heif", "zxingcpp", "qrcode", "waitress", "ifaddr"])
 if mac:
     hidden += ["webview.platforms.cocoa"]
-tools = root / "desktop" / "tools"  # optional: tesseract/ and poppler/ copied in by the build script
+tools = root / "desktop" / "tools"  # cloudflared/ (and optionally tesseract/, poppler/), fetched by the build script
 if tools.is_dir():
     datas.append((str(tools), "tools"))
 
 tests = ["catalog.test_labels", "catalog.test_people", "catalog.test_redesign", "catalog.test_studio",
-         "catalog.test_workflow", "catalog.test_branding", "catalog.test_hub"]
+         "catalog.test_workflow", "catalog.test_branding", "catalog.test_hub", "catalog.test_cloud",
+         "catalog.test_help"]
 a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root)], datas=datas, hiddenimports=hidden,
              excludes=["gunicorn", "tkinter", "matplotlib", "numpy.tests", "IPython", *tests], noarchive=False)
 pyz = PYZ(a.pure)

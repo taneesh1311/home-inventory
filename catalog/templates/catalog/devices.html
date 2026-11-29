@@ -15,6 +15,7 @@
     </div>
     <p class="meta">Keep this computer switched on with {{ brand.app_name }} open. Addresses for a web browser:</p>
     <ul class="devices-urls">{% for url in addresses %}<li class="code">{{ url }}</li>{% endfor %}</ul>
+    {% if remote %}<p class="meta">From anywhere: <a class="code" href="{{ remote }}">{{ remote }}</a></p>{% else %}<p class="meta">To use it away from home too, turn on <a href="/settings/remote/">Away from home</a>.</p>{% endif %}
     {% if loopback %}<form method="post">{% csrf_token %}<button class="btn secondary" name="op" value="off">Stop phones connecting</button></form>{% endif %}
   </section>
   {% else %}
@@ -25,7 +26,7 @@
       <li>This computer needs to be on, with the app open, for phones to connect.</li>
       <li>Everyone signs in with a username and password, so nobody else on your Wi-Fi can get in.</li>
       <li>Your computer may ask whether to let Home Inventory accept network connections. Choose <strong>Allow</strong> (on Windows, for private networks).</li>
-      <li>Away from home: coming soon with Home Inventory Cloud.</li>
+      <li>Away from home (mobile data, work, holidays): see <a href="/settings/remote/">Away from home</a>.</li>
     </ul>
     {% if needs_password %}
     <p><strong>First, choose a password</strong> for your account, <span class="code">{{ username }}</span>.</p>

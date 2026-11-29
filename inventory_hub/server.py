@@ -210,7 +210,8 @@ def run_headless():
     INVENTORY_DATA (default /data), INVENTORY_PORT (8381), INVENTORY_BACKUPS (default <data>/backups),
     INVENTORY_HOSTS (default "local": any IP address, localhost, *.local or single-word name; add your own
     domain after a comma, e.g. "local,inventory.example.com"),
-    INVENTORY_MDNS=1 to announce on the network (needs host networking in Docker)."""
+    INVENTORY_MDNS=1 to announce on the network (needs host networking in Docker),
+    INVENTORY_CLOUD_URL for Away from home (Home Inventory Cloud)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     data = Path(os.environ.get("INVENTORY_DATA", "/data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -221,6 +222,8 @@ def run_headless():
     read_hub(data)
     server = serve(app, "0.0.0.0", port, "web")
     start_background(backups)
+    from . import cloud
+    cloud.install(app, data)  # Away from home, if it was turned on
     announcer = Announcer()
     if os.environ.get("INVENTORY_MDNS") == "1":
         try:
@@ -236,4 +239,6 @@ def run_headless():
         pass
     finally:
         announcer.stop()
+        if cloud.controller:
+            cloud.controller.stop()
         server.close()

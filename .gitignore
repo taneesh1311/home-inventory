@@ -10,3 +10,6 @@ outputs/
 .venv-desktop/
 build/
 dist/
+desktop/tools/
+cloud/.wrangler/
+node_modules/

@@ -8,6 +8,9 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng poppler-utils fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
+# cloudflared carries Away from home (Home Inventory Cloud); it only runs once that is turned on.
+COPY --from=cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 \
+     /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .

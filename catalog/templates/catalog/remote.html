@@ -1,0 +1,54 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="stack brand-sheet">
+  {% if error %}<p class="notice is-error" role="alert">{{ error }}</p>{% endif %}
+  {% if linked %}
+  <section class="panel stack" aria-labelledby="remote-title">
+    <h2 id="remote-title">{% if on %}Your inventory works away from home{% else %}Away from home is off{% endif %}</h2>
+    {% if on %}
+      <p class="remote-address"><a class="code" href="{{ url }}">{{ url }}</a></p>
+      <p class="remote-status is-{{ status }}" role="status">
+        {% if status == "connected" %}Connected. Open the address on your phone to check.
+        {% elif status == "connecting" %}Connecting… this takes a few seconds. Refresh to check.
+        {% elif status == "problem" %}Not connected: {{ problem }}
+        {% else %}Turned on. It connects when the hub is running.{% endif %}
+      </p>
+      <ul class="meta">
+        <li>In the phone app, press <strong>Sign in</strong> and use <span class="code">{{ account }}</span> and its password to find this home from anywhere.</li>
+        <li>Everyone still signs in with their own username and password. Add family members on the People page.</li>
+        <li>The hub has to be switched on{% if desktop %}, with {{ brand.app_name }} open{% endif %}.</li>
+      </ul>
+    {% else %}
+      <p>Only your home network can reach {{ brand.app_name }}. Turning it back on keeps the address <span class="code">{{ url }}</span>.</p>
+    {% endif %}
+    {% if blocked %}<p class="meta">{{ blocked }}</p>{% else %}
+    <form method="post" class="actions">{% csrf_token %}
+      {% if on %}<button class="btn secondary" name="op" value="off">Turn off</button>
+      {% else %}<button class="btn primary" name="op" value="on">Turn on</button>
+      <button class="btn secondary" name="op" value="forget">Unlink account</button>{% endif %}
+    </form>{% endif %}
+  </section>
+  {% elif not available %}
+  <section class="panel stack" aria-labelledby="remote-title">
+    <h2 id="remote-title">Use your inventory away from home</h2>
+    <p>Home Inventory Cloud will give {{ brand.app_name }} a secure web address that works on mobile data, at work or on holiday, with no router settings. It isn't available in this version yet.</p>
+    <p class="meta">Until then, phones can use the inventory on your home Wi-Fi. <a href="/help/away-from-home/">How Away from home works</a></p>
+  </section>
+  {% else %}
+  <form method="post" class="panel stack" aria-labelledby="remote-title" novalidate>{% csrf_token %}
+    <h2 id="remote-title">Use your inventory away from home</h2>
+    <p>Get a secure web address for {{ brand.app_name }} that works anywhere: on mobile data, at work or on holiday. No router settings, nothing else to install. Your items and documents stay on this hub; the cloud only passes the connection through.</p>
+    <div class="field"><label for="remote-email">Home Inventory Cloud email</label>
+      <input id="remote-email" name="email" type="email" autocomplete="username" required value="{{ email_value }}"></div>
+    <div class="field"><label for="remote-password">Password</label>
+      <input id="remote-password" name="password" type="password" autocomplete="current-password" required minlength="10">
+      <p class="meta">A new email creates your account (choose at least 10 characters). An existing one signs in.</p></div>
+    <div class="field"><label for="remote-slug">Address name</label>
+      <div class="remote-slug"><span class="code">https://</span><input id="remote-slug" name="slug" required pattern="[a-z0-9][a-z0-9-]{1,28}[a-z0-9]" maxlength="30" autocapitalize="none" spellcheck="false" value="{{ slug_value }}" placeholder="smith"><span class="code">.{{ domain }}</span></div>
+      <p class="meta">3 to 30 lower-case letters, numbers or dashes, e.g. your family name.</p></div>
+    {% if blocked %}<p class="meta">{{ blocked }}</p>{% else %}<div><button class="btn primary" name="op" value="connect">Turn on</button></div>{% endif %}
+    <p class="meta"><a href="/help/away-from-home/">How Away from home works</a></p>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

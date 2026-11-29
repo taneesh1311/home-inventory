@@ -1,0 +1,25 @@
+# Home Inventory Cloud. Set DOMAIN, CF_ACCOUNT_ID, CF_ZONE_ID and the D1 database_id, then see README.md.
+name = "home-inventory-cloud"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# The Worker answers only on the bare domain (accounts and sticker links). Hubs live on <slug>.<DOMAIN>,
+# which point at their own tunnels, not at this Worker.
+routes = [{ pattern = "example.app", custom_domain = true }]
+
+[vars]
+DOMAIN = "example.app"
+CF_ACCOUNT_ID = "your-cloudflare-account-id"
+CF_ZONE_ID = "the-zone-id-of-DOMAIN"
+# CF_API_TOKEN is a secret: npx wrangler secret put CF_API_TOKEN
+
+[[d1_databases]]
+binding = "DB"
+database_name = "home-inventory-cloud"
+database_id = "fill-in-after-wrangler-d1-create"
+
+# Local testing: npx wrangler dev --env dev   (no Cloudflare calls; tunnels are faked)
+[env.dev]
+routes = []
+vars = { DOMAIN = "hubs.localhost", CF_ACCOUNT_ID = "dev", CF_ZONE_ID = "dev", DEV_FAKE_TUNNEL = "1" }
+d1_databases = [{ binding = "DB", database_name = "home-inventory-cloud-dev", database_id = "00000000-0000-0000-0000-000000000000" }]

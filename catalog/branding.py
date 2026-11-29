@@ -322,6 +322,7 @@ def context(request):
 
 def _lan(data):
     try:
-        return bool(json.loads((Path(data) / "hub.json").read_text(encoding="utf-8")).get("lan"))
+        hub = json.loads((Path(data) / "hub.json").read_text(encoding="utf-8"))
+        return bool(hub.get("lan") or (hub.get("cloud") or {}).get("on"))
     except (OSError, ValueError):
         return False

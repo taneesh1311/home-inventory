@@ -1,4 +1,5 @@
 import json
+from django.utils.safestring import mark_safe
 import os
 import re
 from datetime import timedelta
@@ -619,6 +620,7 @@ def hub_info(request):
         "name": brand["app_name"], "house": brand["house"], "accent": brand["accent"],
         "logo": f"/brand/icon-192.png?v={version}" if version else "/static/catalog/brand/app-192.png",
         "onboarded": not needs_onboarding(),
+        "remote": _remote_url(),
     }), content_type="application/json")
     return response
 
@@ -664,7 +666,91 @@ def devices(request):
     if addresses:
         import base64, io as _io, qrcode
         stream = _io.BytesIO()
-        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"]}), box_size=6, border=2).save(stream, format="PNG")
+        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}), box_size=6,
+                    border=2).save(stream, format="PNG")
         qr = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
     return page(request, "devices", title="Phones and devices", on=bool(hub.get("lan")), addresses=addresses,
-                qr=qr, needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username)
+                qr=qr, remote=_remote_url(), needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username)
+
+
+
+# ---------- Help ----------
+
+def help_index(request):
+    """The user guide. Open to everyone (no household data), so it also helps before signing in."""
+    from . import help as guide
+    return render(request, "catalog/help.html", {"title": "Help", "pages": guide.pages(), "section": "Help"})
+
+
+def help_page(request, slug):
+    from . import help as guide
+    found = guide.page(slug)
+    if not found:
+        raise Http404
+    title, body = found
+    return render(request, "catalog/help.html", {"title": title, "body": mark_safe(body), "slug": slug,
+                                                 "pages": guide.pages(), "section": "Help"})
+
+
+
+# ---------- Away from home (Home Inventory Cloud) ----------
+
+def _remote_url():
+    """The hub's HTTPS address when Away from home is on, else ""."""
+    from inventory_hub import cloud
+    values = cloud.state(settings.DATA)
+    return values.get("url", "") if values.get("on") else ""
+
+
+def _may_change_remote(request):
+    if request.META.get("inventory.remote"):
+        return "Change Away from home from your home network, not from outside."
+    if settings.INVENTORY_DESKTOP and not is_loopback(request):
+        return "Change Away from home from the app on the hub computer."
+    return ""
+
+
+@admin_only
+def remote_access(request):
+    """Link the hub to a Home Inventory Cloud account and turn its HTTPS address on or off."""
+    from inventory_hub import cloud
+    error = ""
+    if request.method == "POST":
+        error = _may_change_remote(request)
+        op = request.POST.get("op")
+        label = "Away from home"
+        if not error:
+            try:
+                if op == "connect":
+                    email = request.POST.get("email", "").strip()
+                    password = request.POST.get("password", "")
+                    slug = request.POST.get("slug", "").strip().lower()
+                    if not (email and password and slug):
+                        raise cloud.CloudError("Enter the email address, password and address name.")
+                    values = cloud.connect(settings.DATA, email=email, password=password, slug=slug,
+                                           name=branding.load(settings.DATA)["app_name"], create=True)
+                    audit.record(request, "turned on away-from-home access", target_type="hub", label=values["hostname"])
+                    messages.success(request, f"Your inventory is now at {values['url']}")
+                    return redirect("remote_access")
+                if op in ("on", "off"):
+                    cloud.set_on(settings.DATA, op == "on")
+                    audit.record(request, f"turned {op} away-from-home access", target_type="hub", label=label)
+                    messages.success(request, "Away from home is on." if op == "on" else
+                                     "Away from home is off. Only your home network can reach the inventory.")
+                    return redirect("remote_access")
+                if op == "forget":
+                    cloud.forget(settings.DATA)
+                    audit.record(request, "unlinked Home Inventory Cloud", target_type="hub", label=label)
+                    messages.success(request, "This inventory is no longer linked to a Home Inventory Cloud account.")
+                    return redirect("remote_access")
+            except cloud.CloudError as problem:
+                error = str(problem)
+    values = cloud.state(settings.DATA)
+    from urllib.parse import urlsplit
+    return page(request, "remote", title="Away from home", available=bool(cloud.service_url()),
+                domain=urlsplit(cloud.service_url()).hostname or "",
+                linked=bool(values.get("tunnel_token")), on=bool(values.get("on")), url=values.get("url", ""),
+                account=values.get("account", ""), status=cloud.status(), problem=cloud.problem(),
+                blocked=_may_change_remote(request), error=error,
+                email_value=request.POST.get("email", "") if request.method == "POST" else "",
+                slug_value=request.POST.get("slug", "") if request.method == "POST" else "")

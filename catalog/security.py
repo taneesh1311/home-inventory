@@ -26,6 +26,18 @@ class LocalHosts:
         self.get_response = get_response
 
     def __call__(self, request):
+        if request.META.get("inventory.remote"):  # arrived through the Away-from-home tunnel
+            from inventory_hub import cloud
+            expected = cloud.hostname()
+            host = (request.META.get("HTTP_HOST") or "").lower().split(":")[0].rstrip(".")
+            if not expected or host != expected:
+                return HttpResponseBadRequest("Unknown host name.")
+            response = self.get_response(request)
+            # First middleware, so this sees every cookie (sessions are added further in). Over HTTPS
+            # they're marked Secure; plain-HTTP home-network cookies stay usable.
+            for cookie in response.cookies.values():
+                cookie["secure"] = True
+            return response
         if getattr(settings, "INVENTORY_LOCAL_HOSTS", False):
             host = request.META.get("HTTP_HOST") or request.META.get("SERVER_NAME", "")
             if not local_host(host):

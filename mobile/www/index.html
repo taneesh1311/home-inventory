@@ -36,9 +36,19 @@
         <button type="submit">Connect</button>
       </form>
     </details>
+    <details id="cloud-section" hidden>
+      <summary>Away from home? Sign in</summary>
+      <form id="cloud">
+        <label for="cloud-email">Home Inventory Cloud email</label>
+        <input id="cloud-email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+        <label for="cloud-password">Password</label>
+        <input id="cloud-password" type="password" autocomplete="current-password" required>
+        <button type="submit">Find my homes</button>
+      </form>
+    </details>
   </section>
 
-  <p class="muted small">The hub is the computer or NAS that runs Home Inventory. On it, open <strong>Devices</strong> to show the QR code. Away-from-home access is coming soon.</p>
+  <p class="muted small">The hub is the computer or NAS that runs Home Inventory. On it, open <strong>Devices</strong> to show the QR code. Once <strong>Away from home</strong> is on there, this phone reaches it from anywhere.</p>
 </main>
 <script src="app.js"></script>
 </body>

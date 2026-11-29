@@ -20,6 +20,20 @@ if [ "${1:-}" != "--skip-tests" ]; then
   INVENTORY_DATA="$(mktemp -d)/build-tests" "$py" manage.py test --verbosity 1
 fi
 
+# cloudflared for Away from home, checked against its published SHA-256.
+cf_version=2026.11.2
+case "$(uname -m)" in
+  arm64) cf_arch=arm64; cf_sha=f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55 ;;
+  *)     cf_arch=amd64; cf_sha=6153d9ec629174882a3adbff2f7dc5a24b4f3bdd7ccc38eaa84fba26eb890311 ;;
+esac
+cf_dir=desktop/tools/cloudflared
+mkdir -p "$cf_dir"
+cf_tgz=$(mktemp -d)/cloudflared.tgz
+curl -fsSL -o "$cf_tgz" "https://github.com/cloudflare/cloudflared/releases/download/$cf_version/cloudflared-darwin-$cf_arch.tgz"
+echo "$cf_sha  $cf_tgz" | shasum -a 256 -c -
+tar -xzf "$cf_tgz" -C "$cf_dir" cloudflared
+chmod 755 "$cf_dir/cloudflared"
+
 "$py" -m PyInstaller --noconfirm --clean --distpath dist --workpath build desktop/HomeInventory.spec
 app="dist/Home Inventory.app"
 version=$("$py" -c 'import inventory_hub; print(inventory_hub.VERSION)')

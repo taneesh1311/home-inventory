@@ -2,7 +2,7 @@
 
 A private home inventory for your household: every appliance, gadget and tool, with its invoice, manual, warranty, service dates and value, plus small QR stickers that open the item when scanned.
 
-Your data stays on your own computer or NAS. Nothing is sent to a cloud service.
+Your data stays on your own computer or NAS. Nothing is sent to a cloud service, unless you turn on **Away from home**. Even then, only the connection passes through it, never your inventory.
 
 ## Features
 
@@ -32,9 +32,11 @@ Step-by-step for every option: **[docs/install.md](docs/install.md)**. The hub h
 
 ## Documentation
 
+- [docs/user-guide.md](docs/user-guide.md): how to use the app. The same guides are built into the app under **Help** (the ? button).
 - [docs/install.md](docs/install.md): installing the hub on Windows, a NAS, a Raspberry Pi, Linux or a VM.
 - [docs/desktop-app.md](docs/desktop-app.md): the Windows and Mac apps: setup, data folder, how they're built, building the installers.
 - [mobile/README.md](mobile/README.md): the iPhone/Android app, and putting test builds on your own phones.
+- [cloud/README.md](cloud/README.md): Home Inventory Cloud, the service behind Away from home, and how to deploy it.
 - [docs/phone-and-accounts-roadmap.md](docs/phone-and-accounts-roadmap.md): the plan for phone access without VPNs, iPhone/Android apps and cloud storage.
 
 ## Building the Windows installer

@@ -1,0 +1,20 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="help-layout">
+  <nav class="help-nav panel" aria-label="Help topics">
+    {% if not user.is_authenticated %}<a href="/login/" class="help-nav-back">← Sign in to {{ brand.app_name }}</a>{% endif %}
+    <a href="/help/" class="help-nav-home{% if not slug %} is-current{% endif %}">All topics</a>
+    <ol>{% for p in pages %}<li><a href="/help/{{ p.0 }}/"{% if p.0 == slug %} aria-current="page" class="is-current"{% endif %}>{{ p.1 }}</a></li>{% endfor %}</ol>
+  </nav>
+  <article class="help-article panel">
+    {% if body %}
+      <h1>{{ title }}</h1>
+      {{ body }}
+    {% else %}
+      <h1>Help</h1>
+      <p>Guides for {{ brand.app_name }}. Start with <a href="/help/getting-started/">Getting started</a>.</p>
+      <ul class="help-topics">{% for p in pages %}<li><a href="/help/{{ p.0 }}/"><strong>{{ p.1 }}</strong><span>{{ p.2|truncatechars:150 }}</span></a></li>{% endfor %}</ul>
+    {% endif %}
+  </article>
+</div>
+{% endblock %}
