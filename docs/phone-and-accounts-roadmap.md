@@ -1,6 +1,8 @@
 # Phones, accounts and mobile apps: the plan
 
-Status: plan, not built yet. The Windows app (installer included) is done; this is what comes next.
+Status: the home-network half is built; away-from-home access and the paid plan are next.
+
+**Built (v1.1):** the Home Assistant-style hub (`inventory_hub`) that runs inside the Windows app, in one Docker container (NAS, Raspberry Pi, Linux, VM) or from source; first-run onboarding that creates the owner account; mDNS discovery (`_home-inventory._tcp`, `<house>-inventory.local`); the Windows app's **Devices** switch; and the iPhone/Android app ([../mobile](../mobile/README.md)), which finds the hub on the Wi-Fi, by QR code or by address. See [install.md](install.md).
 
 ## Decisions so far
 
@@ -81,11 +83,12 @@ A fully native SwiftUI/Kotlin rewrite isn't needed to start; individual screens 
 
 ## Build order
 
-1. **Home Inventory Cloud:** accounts, households, the hub directory, tunnel provisioning (Cloudflare Worker + D1).
-2. **Hub side:** a Turn on phone access button, bundled `cloudflared`, trusted cloud sign-in tokens, family invites. The Windows app keeps running in the system tray when its window is closed, and starts with Windows.
-3. **Mobile app (Capacitor):** sign-in, connect to hub, native scanner. Test on your iPhone via Xcode, then TestFlight for friends, then Android APK.
-4. **NAS hubs:** the same tunnel container added to the Docker setup, for people with a NAS.
-5. **Paid storage:** encrypted R2 backups, then documents.
+1. ~~**Hub everywhere:** one hub for Windows, Docker and Linux; onboarding; discovery; Devices switch.~~ Done.
+2. ~~**Mobile app, home Wi-Fi:** find hub (mDNS, QR, address), remember it, open it, switch homes.~~ Done; first device test on the Mac mini.
+3. **Home Inventory Cloud:** accounts, households, the hub directory, tunnel provisioning (Cloudflare Worker + D1). Needs the product name and domain.
+4. **Hub side:** a Turn on away-from-home access button, bundled `cloudflared` (Windows) / tunnel in the container (Docker), trusted cloud sign-in tokens, family invites. The Windows app keeps running in the system tray when its window is closed, and starts with Windows.
+5. **Mobile app, anywhere:** sign in with the cloud account, connect through the tunnel (HTTPS, so the in-page scanner works), native scanner button, then TestFlight and an Android APK for friends.
+6. **Paid storage:** encrypted R2 backups, then documents.
 
 ## Open questions
 

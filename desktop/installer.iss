@@ -1,7 +1,7 @@
 ; Inno Setup script for Home Inventory. Built by desktop\build.ps1 after PyInstaller.
 ; Installs per user (no admin prompt) into %LOCALAPPDATA%\Programs\Home Inventory.
 ; Uninstalling removes the program only; each household's inventory folder and data stay where they chose.
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 
 [Setup]
 AppId={{5C1F7E0B-9C3A-4B7E-8E43-2D6B1F0A9C11}

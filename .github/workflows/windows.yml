@@ -1,0 +1,36 @@
+# Builds the Windows installer. On a version tag (v1.2.3) it is attached to that GitHub release;
+# otherwise (manual run) it is kept as a downloadable workflow artifact.
+name: Windows installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build
+        shell: pwsh
+        run: |
+          python -m venv .venv-desktop
+          ./desktop/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HomeInventory-Setup
+          path: dist/HomeInventory-Setup-*.exe
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/HomeInventory-Setup-*.exe
+          generate_release_notes: true

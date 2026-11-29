@@ -160,3 +160,17 @@ class RelationForm(forms.ModelForm):
 class UploadForm(forms.Form):
     name=forms.CharField(max_length=255,required=False,label="Document title")
     kind=forms.ChoiceField(choices=[k for k in Document.KINDS if k[0]!="Photo"])
+
+
+class OnboardingForm(PersonForm):
+    """First visit to a new hub: create the owner (super admin) account and name the house."""
+    house = forms.CharField(label="House or family name", max_length=40,
+                            help_text="Shown in the app, e.g. \"The Smiths\". Logo and colours can be changed later.")
+    field_order = ["house", "name", "username", "password1", "password2"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["role"]
+        self.password_required = True
+        self.fields["name"].help_text = "Your first name."
+        self.fields["password1"].help_text = "At least 12 characters. You'll use this on your phone too."

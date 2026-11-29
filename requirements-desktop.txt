@@ -1,6 +1,4 @@
 # Extra packages for the Windows desktop app (on top of requirements.txt). gunicorn is not used on Windows.
 -r requirements.txt
-waitress==3.0.2
 pywebview==6.2.1
-pypdfium2==5.15.2
 pyinstaller==6.22.3

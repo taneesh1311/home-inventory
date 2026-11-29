@@ -13,13 +13,11 @@ Run from source:  .venv-desktop\\Scripts\\python desktop\\launcher.py  [--browse
 """
 import base64
 import ctypes
-import datetime as dt
 import io
 import json
 import logging
 import os
 import secrets
-import socket
 import sys
 import threading
 import time
@@ -32,11 +30,9 @@ from pathlib import Path
 
 APP_ID = "HomeInventory"
 PRODUCT = "Home Inventory"
-PREFERRED_PORT = 8381
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 SETUP_DIR = ROOT / "desktop" / "setup"
 STYLE = ROOT / "catalog" / "static" / "catalog" / "style.css"
-KEEP_BACKUPS = 14
 log = logging.getLogger("inventory.desktop")
 
 
@@ -75,17 +71,6 @@ def write_json(path, value):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
     os.replace(temporary, path)
-
-
-def free_port():
-    for port in (PREFERRED_PORT, 0):
-        with socket.socket() as probe:
-            try:
-                probe.bind(("127.0.0.1", port))
-                return probe.getsockname()[1]
-            except OSError:
-                continue
-    raise RuntimeError("No free local port.")
 
 
 def open_in_browser(url):
@@ -257,63 +242,24 @@ def create_layout(folder):
 # ---------- the app itself ----------
 
 def start_django(data_dir, token):
-    os.environ.update({
-        "DJANGO_SETTINGS_MODULE": "config.settings",
-        "INVENTORY_DATA": str(data_dir),
-        "INVENTORY_DESKTOP": "1",
-        "INVENTORY_DESKTOP_TOKEN": token,
-        "INVENTORY_BACKUPS": str(Path(data_dir) / "Backups"),
-        "INVENTORY_HOSTS": "127.0.0.1,localhost",
-    })
-    create_layout(Path(data_dir))
-    import django
-    from django.core.management import call_command
-    django.setup()
-    call_command("migrate", interactive=False, verbosity=0)
-    from django.core.wsgi import get_wsgi_application
-    from waitress import create_server
-    server = create_server(get_wsgi_application(), host="127.0.0.1", port=free_port(), threads=8,
-                           ident=PRODUCT, max_request_body_size=80 * 1024 * 1024)
-    threading.Thread(target=server.run, name="web", daemon=True).start()
-    threading.Thread(target=document_reader, name="reader", daemon=True).start()
-    threading.Thread(target=nightly_backups, args=(Path(data_dir) / "Backups",), name="backup", daemon=True).start()
-    return server, f"http://127.0.0.1:{server.effective_port}"
-
-
-def document_reader():
-    """The NAS worker container, as a thread: read queued invoices one at a time."""
-    from django.db import close_old_connections
-    from catalog.management.commands.inventory_worker import process_one
-    while True:
+    """Start the shared hub (inventory_hub) the Windows way: a private server for this window on a
+    random loopback port, plus the home-network server on 8381 when phones are allowed to connect."""
+    from inventory_hub import server as hub
+    data_dir = Path(data_dir)
+    create_layout(data_dir)
+    hosts = ",".join(["127.0.0.1", "localhost", ".local", *hub.lan_addresses()])
+    hub.configure(data_dir, desktop=True, token=token, hosts=hosts, backups=data_dir / "Backups")
+    app = hub.boot()
+    window_server = hub.serve(app, "127.0.0.1", 0, "web")
+    hub.start_background(data_dir / "Backups")
+    from inventory_hub import runtime
+    runtime.controller = runtime.LanController(app, data_dir)
+    if hub.read_hub(data_dir).get("lan"):
         try:
-            close_old_connections()
-            if not process_one():
-                time.sleep(3)
-        except Exception:
-            log.exception("Document reader error")
-            time.sleep(30)
-
-
-def nightly_backups(folder):
-    """The NAS backup container, as a thread: one backup a day (also on first start), keep the newest 14."""
-    from django.core.management import call_command
-    from django.db import close_old_connections
-    marker = folder / ".last-backup"
-    while True:
-        today = dt.date.today().isoformat()
-        if (marker.read_text().strip() if marker.exists() else "") != today:
-            try:
-                close_old_connections()
-                call_command("inventory_backup", directory=Path(folder), stdout=io.StringIO())
-                marker.write_text(today)
-                for old in sorted(folder.glob("inventory-*.zip"))[:-KEEP_BACKUPS]:
-                    old.unlink()
-                log.info("Backup written")
-            except Exception:
-                log.exception("Backup failed; retrying in 15 minutes")
-                time.sleep(15 * 60)
-                continue
-        time.sleep(10 * 60)
+            runtime.controller.start()
+        except OSError:
+            log.exception("Could not reopen the home-network connection")
+    return window_server, f"http://127.0.0.1:{window_server.effective_port}"
 
 
 def running_instance():
@@ -415,6 +361,9 @@ def main():
     webview.start(boot, (window, setup), private_mode=False, storage_path=str(app_folder() / "webview"))
     # Window closed: stop the web server and leave.
     if state.get("server"):
+        from inventory_hub import runtime
+        if runtime.controller:
+            runtime.controller.stop()
         state["server"].close()
         (app_folder() / "running.json").unlink(missing_ok=True)
 

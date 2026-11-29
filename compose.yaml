@@ -1,104 +1,27 @@
-name: home-inventory
-
-x-app: &app
-  image: home-inventory-app:local
-  build: .
-  environment:
-    INVENTORY_DATA: /data
-    INVENTORY_SECRET_KEY: ${INVENTORY_SECRET_KEY:?Set a random Django secret}
-    INVENTORY_HOSTS: ${INVENTORY_DOMAIN:?Set your private app hostname}
-    INVENTORY_LABEL_HOST: ${INVENTORY_DOMAIN}
-    INVENTORY_HTTPS: "1"
-    TZ: Europe/London
-  volumes:
-    - ${DATA_DIR:?Set an absolute NAS-local data directory}:/data
-  networks: [backend]
-  init: true
-  security_opt: [no-new-privileges:true]
-  logging:
-    options:
-      max-size: 5m
-      max-file: "3"
-
+# Home Inventory on a NAS, mini PC, VM or Raspberry Pi: one container, like Home Assistant.
+#   docker compose up -d      then open  http://<this-machine>:8381
+# The first visit asks for your house name and creates the owner account.
+# Full guide: docs/install.md
 services:
-  migrate:
-    <<: *app
-    command: ["python", "manage.py", "migrate", "--noinput"]
-    restart: "no"
-
-  web:
-    <<: *app
+  home-inventory:
+    image: ghcr.io/taneesh1311/home-inventory:latest
+    container_name: home-inventory
     restart: unless-stopped
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-
-  worker:
-    <<: *app
-    command: ["python", "manage.py", "inventory_worker"]
-    cpus: 1.0
-    restart: unless-stopped
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-
-  backup:
-    <<: *app
-    command: ["python", "deploy/nightly.py"]
-    volumes:
-      - ${DATA_DIR}:/data
-      - ${BACKUP_DIR:?Set a separate absolute NAS backup directory}:/backups
-    restart: unless-stopped
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-
-  proxy:
-    image: home-inventory-caddy:local
-    build:
-      context: ./deploy
-      dockerfile: Caddy.Dockerfile
-      args:
-        DNS_MODULE: ${DNS_MODULE:?Choose your authoritative DNS provider module}
+    # Host networking lets the phone app find the hub by itself (mDNS), as Home Assistant does.
+    # If your system can't use it, delete the next line and uncomment "ports".
+    network_mode: host
+    # ports: ["8381:8381"]
     environment:
-      INVENTORY_DOMAIN: ${INVENTORY_DOMAIN}
-      ACME_EMAIL: ${ACME_EMAIL:?Set a certificate contact email}
-    env_file: [./deploy/dns.env]
+      INVENTORY_MDNS: "1"
+      TZ: Europe/London
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./deploy/dns.caddy:/etc/caddy/dns.caddy:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    networks:
-      backend: {}
-      lan:
-        ipv4_address: ${APP_LAN_IP:?Reserve the proxy LAN address}
-    restart: unless-stopped
-    depends_on: [web]
-
-  # Stock Tailscale userspace networking works without NET_ADMIN or host networking.
-  gateway:
-    image: tailscale/tailscale:stable
-    hostname: inventory-gateway
-    env_file: [./deploy/tailscale.env]
-    environment:
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_USERSPACE: "true"
-      TS_AUTH_ONCE: "true"
-      TS_ACCEPT_DNS: "false"
-      TS_ROUTES: ${APP_LAN_IP}/32,${HOME_DNS_IP:?Set home DNS resolver IPv4}/32
-    volumes:
-      - tailscale_data:/var/lib/tailscale
-    networks:
-      lan:
-        ipv4_address: ${GATEWAY_LAN_IP:?Reserve a separate subnet-router LAN address}
-    restart: unless-stopped
-
-networks:
-  backend:
-    internal: true
-  lan:
-    external: true
-    name: ${LAN_NETWORK:?Set the name of the prepared LAN network}
+      - inventory-data:/data
+    init: true
+    security_opt: [no-new-privileges:true]
+    logging:
+      options: {max-size: 5m, max-file: "3"}
 
 volumes:
-  caddy_data: {}
-  caddy_config: {}
-  tailscale_data: {}
+  # Docker keeps the data in a named volume. To use a NAS share instead, replace "inventory-data" above
+  # with a folder path (e.g. /share/Container/home-inventory) owned by user 10001 (see docs/install.md).
+  inventory-data: {}

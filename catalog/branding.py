@@ -312,4 +312,14 @@ def context(request):
             "dark_bg": dark_bg,
         },
         "desktop": settings.INVENTORY_DESKTOP,
+        # In the Windows app: is this the app's own window, and may phones connect?
+        "loopback": request.META.get("REMOTE_ADDR", "") in ("127.0.0.1", "::1"),
+        "lan": settings.INVENTORY_DESKTOP and _lan(settings.DATA),
     }
+
+
+def _lan(data):
+    try:
+        return bool(json.loads((Path(data) / "hub.json").read_text(encoding="utf-8")).get("lan"))
+    except (OSError, ValueError):
+        return False

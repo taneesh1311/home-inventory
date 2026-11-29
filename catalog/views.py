@@ -568,7 +568,8 @@ def brand_settings(request):
 def desktop_enter(request):
     """The desktop window opens here with the launch token from desktop/launcher.py and is signed in as the owner."""
     token = request.GET.get("t", "")
-    if not settings.INVENTORY_DESKTOP or not constant_time_compare(token, settings.INVENTORY_DESKTOP_TOKEN):
+    # Only the app window on this computer: the token never works from another device.
+    if not settings.INVENTORY_DESKTOP or not is_loopback(request) or not constant_time_compare(token, settings.INVENTORY_DESKTOP_TOKEN):
         raise Http404
     owner = get_user_model().objects.filter(is_superuser=True, is_active=True).order_by("pk").first()
     if owner is None:
@@ -576,3 +577,90 @@ def desktop_enter(request):
     login(request, owner, backend="django.contrib.auth.backends.ModelBackend")
     request.session.set_expiry(None)
     return redirect("home")
+
+
+# ---------- Hub: onboarding, discovery info, connecting devices ----------
+
+def is_loopback(request):
+    return request.META.get("REMOTE_ADDR", "") in ("127.0.0.1", "::1")
+
+
+def onboarding(request):
+    from .forms import OnboardingForm
+    from .onboarding import needs_onboarding
+    if not needs_onboarding():
+        return redirect("home")
+    form = OnboardingForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        with transaction.atomic():
+            owner = get_user_model().objects.create_superuser(data["username"], password=data["password1"],
+                                                              first_name=data["name"])
+        values = branding.load(settings.DATA)
+        branding.save(settings.DATA, {**values, "house": data["house"], "app_name": f"{data['house']} Inventory"})
+        login(request, owner, backend="django.contrib.auth.backends.ModelBackend")
+        messages.success(request, "Your inventory is ready. Add your logo and colours on the Branding page.")
+        return redirect("home")
+    return render(request, "catalog/onboarding.html", {"form": form, "title": "Welcome"})
+
+
+def hub_info(request):
+    """Public facts the phone app needs to find and show a hub before anyone signs in."""
+    from inventory_hub import VERSION
+    from inventory_hub.server import read_hub
+    from .onboarding import needs_onboarding
+    brand = branding.load(settings.DATA)
+    version = branding.logo_version(settings.DATA) if brand["logo"] else 0
+    response = HttpResponse(json.dumps({
+        "app": "home-inventory", "version": VERSION, "id": read_hub(settings.DATA)["id"],
+        "name": brand["app_name"], "house": brand["house"], "accent": brand["accent"],
+        "logo": f"/brand/icon-192.png?v={version}" if version else "/static/catalog/brand/app-192.png",
+        "onboarded": not needs_onboarding(),
+    }), content_type="application/json")
+    response["Access-Control-Allow-Origin"] = "*"  # the phone app checks a hub before signing in
+    return response
+
+
+@admin_only
+def devices(request):
+    """Windows app: let phones and other computers on the home network use this inventory."""
+    from inventory_hub import runtime
+    from inventory_hub.server import read_hub
+    if not settings.INVENTORY_DESKTOP:
+        raise Http404
+    hub = read_hub(settings.DATA)
+    owner = request.user
+    form = NewPasswordForm(request.POST or None, user=owner)
+    error = ""
+    if request.method == "POST":
+        op = request.POST.get("op")
+        if op == "on":
+            if not owner.has_usable_password() and not form.is_valid():
+                error = "Choose a password first. You'll sign in with it on your phone."
+            else:
+                if not owner.has_usable_password():
+                    owner.set_password(form.cleaned_data["password1"])
+                    owner.save()
+                    login(request, owner, backend="django.contrib.auth.backends.ModelBackend")
+                try:
+                    runtime.set_lan(True)
+                    audit.record(request, "turned on device access", target_type="hub", label="Home network")
+                    messages.success(request, "Phones on your Wi-Fi can now connect.")
+                    return redirect("devices")
+                except OSError as problem:
+                    error = f"Could not open the network connection: {problem}"
+        elif op == "off":
+            runtime.set_lan(False)
+            audit.record(request, "turned off device access", target_type="hub", label="Home network")
+            messages.success(request, "Only this computer can open the inventory now.")
+            return redirect("devices")
+    hub = read_hub(settings.DATA)
+    addresses = runtime.lan_urls() if hub.get("lan") else []
+    qr = ""
+    if addresses:
+        import base64, io as _io, qrcode
+        stream = _io.BytesIO()
+        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"]}), box_size=6, border=2).save(stream, format="PNG")
+        qr = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+    return page(request, "devices", title="Phones and devices", on=bool(hub.get("lan")), addresses=addresses,
+                qr=qr, needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username)

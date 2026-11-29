@@ -660,3 +660,17 @@ if ('desktop' in document.documentElement.dataset) {
     if (link && link.origin === location.origin) link.removeAttribute('target');
   }, true);
 }
+
+// Inside the Home Inventory phone app: a button back to the app's list of homes.
+if (/HomeInventoryApp/.test(navigator.userAgent)) {
+  const bar = document.querySelector('.bar-actions');
+  if (bar) {
+    const home = document.createElement('a');
+    home.className = 'icon-btn';
+    home.href = (/Android/.test(navigator.userAgent) ? 'https://localhost/' : 'capacitor://localhost/') + '?switch=1';
+    home.title = 'Switch home';
+    home.setAttribute('aria-label', 'Switch home');
+    home.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7 M5 10v10h14V10 M10 20v-6h4v6"/></svg>';
+    bar.prepend(home);
+  }
+}

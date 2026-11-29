@@ -1,0 +1,38 @@
+{% extends 'catalog/base.html' %}
+{% block content %}
+<div class="stack brand-sheet">
+  {% if error %}<p class="notice is-error" role="alert">{{ error }}</p>{% endif %}
+  {% if on %}
+  <section class="panel stack" aria-labelledby="on-title">
+    <h2 id="on-title">Phones on your Wi-Fi can connect</h2>
+    <div class="devices-pair">
+      {% if qr %}<img class="devices-qr" src="{{ qr }}" alt="QR code for the phone app">{% endif %}
+      <ol class="devices-steps">
+        <li>Install the <strong>Home Inventory</strong> app on your phone.</li>
+        <li>On the same Wi-Fi as this computer, open it: it finds <strong>{{ brand.app_name }}</strong> by itself. If it doesn't, scan this code.</li>
+        <li>Sign in as <strong class="code">{{ username }}</strong> with your password. Add family members on the People page.</li>
+      </ol>
+    </div>
+    <p class="meta">Keep this computer switched on with {{ brand.app_name }} open. Addresses for a web browser:</p>
+    <ul class="devices-urls">{% for url in addresses %}<li class="code">{{ url }}</li>{% endfor %}</ul>
+    <form method="post">{% csrf_token %}<button class="btn secondary" name="op" value="off">Stop phones connecting</button></form>
+  </section>
+  {% else %}
+  <form method="post" class="panel stack" aria-labelledby="off-title" novalidate>{% csrf_token %}
+    <h2 id="off-title">Use your inventory on your phone</h2>
+    <p>Right now only this computer can open {{ brand.app_name }}. Turn this on to use it from the phone app, or a browser, on your home Wi-Fi.</p>
+    <ul class="meta">
+      <li>This computer needs to be on, with the app open, for phones to connect.</li>
+      <li>Everyone signs in with a username and password, so nobody else on your Wi-Fi can get in.</li>
+      <li>Windows may ask whether to allow Home Inventory on private networks. Choose <strong>Allow</strong>.</li>
+      <li>Away from home: coming soon with Home Inventory Cloud.</li>
+    </ul>
+    {% if needs_password %}
+    <p><strong>First, choose a password</strong> for your account, <span class="code">{{ username }}</span>.</p>
+    {% for field in form %}{% include 'catalog/parts/field.html' %}{% endfor %}
+    {% endif %}
+    <div><button class="btn primary" name="op" value="on">Let phones connect</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

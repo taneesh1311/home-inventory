@@ -34,14 +34,15 @@ This is the same layout as the NAS's `/data`, with friendlier folder names (`ori
 
 | Piece | File | What it does |
 | --- | --- | --- |
-| Launcher | `desktop/launcher.py` | Runs setup on first launch, starts Django on `127.0.0.1` with **waitress** (the Windows stand-in for gunicorn), runs the document reader and nightly backup as threads (the NAS `worker` and `backup` containers), and opens the window with **pywebview** (Microsoft Edge WebView2, built into Windows 10/11). |
+| Launcher | `desktop/launcher.py` | Runs setup on first launch, starts the hub (`inventory_hub`, the same code the Docker image runs: Django under **waitress**, the document reader and nightly backups as threads) on a private `127.0.0.1` port, and opens the window with **pywebview** (Microsoft Edge WebView2, built into Windows 10/11). |
+| Devices | `inventory_hub/runtime.py`, `devices` view, `templates/catalog/devices.html` | **Let phones connect** serves the same app on the home network at port 8381 and announces it (mDNS) as `<house>-inventory.local`, so the phone app finds it. Turning it on asks the owner to choose a password; the window itself never needs one. The choice is saved in `hub.json` and restored at the next start. |
 | Setup wizard | `desktop/setup/index.html` | Plain HTML using the app's own `style.css`, served by a tiny local server inside the launcher before Django exists. |
 | Branding | `catalog/branding.py`, `templates/catalog/branding.html` | Shared with the NAS. Reads/writes `branding.json`, makes icons from the logo, builds the colour palette, and injects it into every page. |
 | Sign-in | `desktop_enter` view in `catalog/views.py` | The launcher makes a random token each launch and opens `/_desktop/enter/?t=<token>`, which signs in the household's owner account (created automatically, with no password). The NAS never accepts this, because `INVENTORY_DESKTOP` is off there. |
-| Settings | `config/settings.py` | `INVENTORY_DESKTOP=1` turns on desktop mode: friendly folder names, Backups inside the data folder, People and Sign out hidden. |
+| Settings | `config/settings.py` | `INVENTORY_DESKTOP=1` turns on desktop mode: friendly folder names, Backups inside the data folder, People and Sign out hidden in the window (phones get them once Devices is on). |
 | Packaging | `desktop/HomeInventory.spec`, `desktop/build.ps1`, `desktop/installer.iss` | PyInstaller bundles Python and everything into `dist\Home Inventory\` (about 110 MB). Inno Setup turns that into a single Setup.exe. |
 
-Privacy: the app's web server listens only on `127.0.0.1`, so other devices on the network cannot reach it. Django's host check, CSRF protection and the launch token stop other programs and web pages on the same PC from using it.
+Privacy: until **Devices** is turned on, the app's web server listens only on `127.0.0.1`, so other devices on the network cannot reach it. Django's host check, CSRF protection and the launch token (accepted only from this PC) stop other programs and web pages on the same PC from using it. With Devices on, the home network gets the normal sign-in page, the same as a NAS hub. Windows asks once whether to allow the app on networks: choose **Private networks** only.
 
 ## Building a release
 
@@ -61,6 +62,6 @@ To try it without installing, run `dist\Home Inventory\Home Inventory.exe`. For 
 - **PDF thumbnails** come from pdfium (bundled) instead of Poppler. The result is the same.
 - **Unsigned installer**: Windows SmartScreen will warn "Windows protected your PC" until the app is code-signed. Friends click *More info → Run anyway*. To remove the warning, sign builds with a code-signing certificate (Azure Trusted Signing is the cheapest current route).
 - **One computer at a time**: SQLite is fine for one household on one PC. A cloud-synced folder (OneDrive, Dropbox) works as a live copy, but don't open the app on two PCs against the same folder at once.
-- **No phone access yet**: see [phone-and-accounts-roadmap.md](phone-and-accounts-roadmap.md).
-- **Stickers**: on Windows the QR holds `HTTP://127.0.0.1:8381/<ID>`, which the in-app scanner reads but a phone camera can't open. Once phones can reach the app, set the **Sticker link** on the Branding page so new labels carry a working address.
+- **Phones on the home Wi-Fi only**: turn on **Devices**, then use the phone app ([../mobile/README.md](../mobile/README.md)) or a browser. Away-from-home access: see [phone-and-accounts-roadmap.md](phone-and-accounts-roadmap.md).
+- **Stickers**: on Windows the QR holds `HTTP://127.0.0.1:8381/<ID>`, which the in-app scanner reads but a phone camera can't open. With **Devices** on, set the **Sticker link** to the address it shows (e.g. `http://<house>-inventory.local:8381`) on the Branding page so new labels carry a working address.
 - **Time zone**: dates use Europe/London, as on the NAS.

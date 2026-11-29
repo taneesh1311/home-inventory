@@ -2,7 +2,7 @@
 {% block content %}
 <section class="login panel stack">
   <div class="brand">{% include 'catalog/parts/brand_mark.html' %}<span>{{ brand.app_name }}</span></div>
-  {% if desktop %}<h1>Open the app to continue</h1>
+  {% if desktop and loopback %}<h1>Open the app to continue</h1>
   <p>Close this window and open {{ brand.app_name }} again from the Start menu or the desktop shortcut.</p>
   {% else %}<h1>Sign in</h1>
   <form class="fields" method="post">{% csrf_token %}

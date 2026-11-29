@@ -1,0 +1,16 @@
+{
+  "appId": "com.homeinventory.app",
+  "appName": "Home Inventory",
+  "webDir": "www",
+  "appendUserAgent": "HomeInventoryApp/0.1",
+  "backgroundColor": "#F4F1EA",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": { "allowMixedContent": true },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

@@ -1001,3 +1001,9 @@ dialog.pick-sheet::backdrop{background:rgba(20,24,20,.45)}
 .font-choice small{font-family:inherit}
 label.check{display:flex;gap:8px;align-items:center;margin-top:8px}
 @media (max-width:560px){.brand-logo-row{flex-direction:column}}
+/* ===== Phones and devices page, onboarding ===== */
+.devices-pair{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.devices-qr{width:200px;height:200px;border-radius:12px;background:#fff;padding:6px;image-rendering:pixelated}
+.devices-steps{margin:0;padding-left:20px;display:grid;gap:10px;flex:1;min-width:240px}
+.devices-urls{margin:0;padding-left:18px;display:grid;gap:4px}
+.onboarding{max-width:520px}
