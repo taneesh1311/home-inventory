@@ -1,4 +1,5 @@
-# Extra packages for the Windows desktop app (on top of requirements.txt). gunicorn is not used on Windows.
+# Extra packages for the desktop app (on top of requirements.txt). gunicorn is not used on Windows.
 -r requirements.txt
 pywebview==6.2.1
 pyinstaller==6.22.3
+pystray==0.19.5; sys_platform == "win32"

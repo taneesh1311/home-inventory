@@ -8,31 +8,38 @@ What happens when someone opens the app:
   3. The document reader (the NAS "worker") and the nightly backup run as background threads.
   4. A native window (Edge WebView2 on Windows, WebKit on a Mac) opens the app, signed in
      with a one-time launch token, so there is no account or password to manage.
-Closing the window stops everything.
+Closing the window hides it on Windows and Mac. Quit from the tray or menu bar to stop the hub.
 
-Run from source, inside .venv-desktop:  python desktop/launcher.py  [--browser] [--reset]
+Run from source, inside .venv-desktop:  python desktop/launcher.py  [--browser] [--background] [--reset]
 """
 import base64
 import ctypes
 import io
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import os
+import queue
 import secrets
 import subprocess
+import tempfile
 import sys
 import threading
 import time
 import traceback
-import urllib.request
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(ROOT))
+
+from desktop import background, tray
+from inventory_hub import updates
+
 APP_ID = "HomeInventory"
 PRODUCT = "Home Inventory"
-ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 SETUP_DIR = ROOT / "desktop" / "setup"
 STYLE = ROOT / "catalog" / "static" / "catalog" / "style.css"
 log = logging.getLogger("inventory.desktop")
@@ -71,22 +78,11 @@ def documents_folder():
     return Path.home() / "Documents"
 
 
-def read_json(path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def write_json(path, value):
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
-    os.replace(temporary, path)
-
-
 def open_in_browser(url):
-    print(url, flush=True)
-    if not os.environ.get("INVENTORY_NO_BROWSER"):  # tests drive their own browser
+    if os.environ.get("INVENTORY_NO_BROWSER"):
+        if sys.__stdout__ is not None:  # explicit test mode, never write sign-in URLs to app.log
+            print(url, file=sys.__stdout__, flush=True)
+    else:
         webbrowser.open(url)
 
 
@@ -122,17 +118,32 @@ def run_python_snippet():
     return True
 
 
+class WindowLogStream(io.TextIOBase):
+    """Capture console output in windowed bundles without a second open handle on the log."""
+    encoding = "utf-8"
+
+    def __init__(self, handler, level):
+        self.handler = handler
+        self.level = level
+
+    def write(self, text):
+        for line in text.splitlines():
+            if line.strip():
+                record = logging.LogRecord("desktop.console", self.level, "", 0, line, (), None)
+                self.handler.handle(record)
+        return len(text)
+
+
 def setup_logging():
-    log_file = app_folder() / "app.log"
-    if log_file.exists() and log_file.stat().st_size > 2_000_000:
-        log_file.replace(log_file.with_suffix(".old.log"))
-    handler = logging.FileHandler(log_file, encoding="utf-8")
+    handler = RotatingFileHandler(app_folder() / "app.log", maxBytes=2_000_000, backupCount=2,
+                                  encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler])
-    if sys.stdout is None or sys.stderr is None:  # windowed build has no console
-        stream = open(log_file, "a", encoding="utf-8", buffering=1)
-        sys.stdout = sys.stdout or stream
-        sys.stderr = sys.stderr or stream
+    if sys.stdout is None or sys.stderr is None:
+        # A logging failure must not recursively write back through the redirected stderr.
+        logging.raiseExceptions = False
+        sys.stdout = sys.stdout or WindowLogStream(handler, logging.INFO)
+        sys.stderr = sys.stderr or WindowLogStream(handler, logging.ERROR)
 
 
 def add_ocr_tools_to_path():
@@ -155,12 +166,23 @@ class Setup:
     def __init__(self, choose_folder):
         self.choose_folder = choose_folder
         self.done = threading.Event()
+        self.submission = threading.Lock()
+        self.launched = threading.Event()
+        self.token = secrets.token_urlsafe(32)
         self.result = None
         self.app_url = None
         self.error = None
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
+        self.address = f"127.0.0.1:{self.server.server_address[1]}"
+        self.origin = f"http://{self.address}"
+        self.url = f"{self.origin}/#{self.token}"
         threading.Thread(target=self.server.serve_forever, name="setup", daemon=True).start()
+
+    def close(self):
+        self.done.set()
+        self.launched.set()
+        self.server.shutdown()
+        self.server.server_close()
 
     def _handler(self):
         setup = self
@@ -178,39 +200,60 @@ class Setup:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def authorized(self):
+                token = self.headers.get("X-Setup-Token", "").encode("utf-8")
+                return self.headers.get("Host") == setup.address and secrets.compare_digest(token, setup.token.encode())
+
             def do_GET(self):
+                if self.headers.get("Host") != setup.address:
+                    return self._send({"error": "Refused"}, status=403)
                 if self.path in ("/", "/index.html"):
                     return self._send((SETUP_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
                 if self.path == "/style.css":
                     return self._send(STYLE.read_bytes(), "text/css")
                 if self.path == "/api/defaults":
+                    if not self.authorized():
+                        return self._send({"error": "Refused"}, status=403)
                     from catalog import branding
                     return self._send({"documents": str(documents_folder()),
                                        "presets": branding.PRESETS,
                                        "fonts": [[k, label, stack] for k, (label, stack) in branding.FONTS.items()]})
-                if self.path == "/api/status":
-                    return self._send({"url": setup.app_url, "error": setup.error})
                 self._send({"error": "Not found"}, status=404)
 
             def do_POST(self):
                 # Only the wizard page itself may post (stops other web pages poking at this port).
-                if self.headers.get("Origin") != setup.url.rstrip("/"):
+                if not self.authorized() or self.headers.get("Origin") != setup.origin:
                     return self._send({"error": "Refused"}, status=403)
-                length = int(self.headers.get("Content-Length") or 0)
+                if setup.done.is_set():
+                    return self._send({"error": "Setup has already finished."}, status=409)
+                try:
+                    length = int(self.headers.get("Content-Length", ""))
+                    if length < 0:
+                        raise ValueError
+                except ValueError:
+                    return self._send({"error": "Invalid request length"}, status=400)
                 if length > 12 * 1024 * 1024:
                     return self._send({"error": "That logo is too large. Use one under 8 MB."}, status=413)
                 try:
                     body = json.loads(self.rfile.read(length) or b"{}")
                 except ValueError:
                     return self._send({"error": "Bad request"}, status=400)
+                if not isinstance(body, dict):
+                    return self._send({"error": "Expected a JSON object"}, status=400)
                 if self.path == "/api/browse":
                     return self._send({"path": setup.choose_folder(body.get("current") or str(documents_folder()))})
                 if self.path == "/api/finish":
                     try:
-                        setup.finish(body)
+                        with setup.submission:
+                            if setup.done.is_set():
+                                return self._send({"error": "Setup has already finished."}, status=409)
+                            setup.finish(body)
                     except ValueError as problem:
                         return self._send({"error": str(problem)}, status=400)
-                    return self._send({"ok": True})
+                    setup.launched.wait()
+                    if not setup.app_url:
+                        return self._send({"error": setup.error or "Home Inventory closed."}, status=503)
+                    return self._send({"url": setup.app_url})
                 self._send({"error": "Not found"}, status=404)
 
         return Handler
@@ -227,9 +270,9 @@ class Setup:
             raise ValueError(f"Choose a full folder path, like {example}.")
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            probe = folder / ".write-test"
-            probe.write_text("ok")
-            probe.unlink()
+            with tempfile.NamedTemporaryFile(dir=folder) as probe:
+                probe.write(b"ok")
+                probe.flush()
         except OSError:
             raise ValueError("That folder can't be used. Choose one you can save files in.")
         logo = body.get("logo")
@@ -242,7 +285,6 @@ class Setup:
             values["logo"] = True
         branding.save(folder, values)
         create_layout(folder)
-        write_json(app_folder() / "config.json", {"data_dir": str(folder.resolve())})
         self.result = folder.resolve()
         self.done.set()
 
@@ -274,7 +316,6 @@ def start_django(data_dir, token):
     hosts = "local"  # this PC by any home-network address, even after the router changes it
     hub.configure(data_dir, desktop=True, token=token, hosts=hosts, backups=data_dir / "Backups")
     app = hub.boot()
-    window_server = hub.serve(app, "127.0.0.1", 0, "web")
     hub.start_background(data_dir / "Backups")
     from inventory_hub import runtime
     runtime.controller = runtime.LanController(app, data_dir)
@@ -285,19 +326,7 @@ def start_django(data_dir, token):
             log.exception("Could not reopen the home-network connection")
     from inventory_hub import cloud
     cloud.install(app, data_dir)  # Away from home, if it was turned on
-    return window_server, f"http://127.0.0.1:{window_server.effective_port}"
-
-
-def running_instance():
-    """If the app is already open, return its sign-in address so a second launch reuses it."""
-    state = read_json(app_folder() / "running.json")
-    if not state.get("url"):
-        return None
-    try:
-        urllib.request.urlopen(state["url"] + "/login/", timeout=2).close()
-        return f'{state["url"]}/_desktop/enter/?t={state["token"]}'
-    except Exception:
-        return None
+    return app
 
 
 def window_title(data_dir):
@@ -309,92 +338,377 @@ SPLASH = """<!doctype html><meta charset="utf-8"><body style="margin:0;display:g
 font:600 16px 'Segoe UI',-apple-system,system-ui,sans-serif;background:#F4F2EA;color:#2E3527">Opening your inventory…</body>"""
 
 
-def main():
-    if run_python_snippet():
-        return
-    setup_logging()
-    add_ocr_tools_to_path()
-    os.environ.setdefault("INVENTORY_BRANDING_FOLDER", "Branding")
-    sys.path.insert(0, str(ROOT))
-    use_browser = "--browser" in sys.argv
-    config_file = app_folder() / "config.json"
-    if "--reset" in sys.argv and config_file.exists():
-        config_file.unlink()
+def login_registration():
+    # A source checkout or test run must not register a developer's Python interpreter.
+    if not getattr(sys, "frozen", False):
+        return None
+    if IS_WINDOWS:
+        import winreg
+        return background.WindowsLogin(winreg, sys.executable)
+    if IS_MAC:
+        agent = Path.home() / "Library" / "LaunchAgents" / f"{background.AGENT_LABEL}.plist"
+        return background.MacLogin(agent, sys.executable)
+    return None
 
-    existing = running_instance()
-    data_dir = read_json(config_file).get("data_dir")
-    if data_dir and not Path(data_dir).is_dir():
-        message_box(f"Your inventory folder is missing:\n{data_dir}\n\nReconnect the drive, or choose a folder again.")
-        data_dir = None
 
-    token = secrets.token_urlsafe(32)
-    state = {}
+def relay_launch(lock, state_file, command):
+    if command == "background":
+        return 0
+    if IS_WINDOWS and command == "show":
+        pid = background.read_json(state_file).get("pid")
+        if type(pid) is int and 0 < pid < 2**32:
+            ctypes.windll.user32.AllowSetForegroundWindow(ctypes.c_uint(pid))
+    if not background.signal_instance(state_file, command):
+        if command != "quit" or not lock.acquire():
+            log.warning("Could not contact the running Home Inventory process")
+            return 1
+        lock.close()
+        return 0
+    if command == "quit":
+        # Setup must be able to replace the binary as soon as the hub's cleanup finishes.
+        deadline = time.monotonic() + 35
+        while not lock.acquire():
+            if time.monotonic() >= deadline:
+                return 1
+            time.sleep(0.1)
+        lock.close()
+    return 0
 
-    def boot(window=None, setup=None):
-        nonlocal data_dir
+
+class DesktopHub:
+    def __init__(self, folder, *, hidden, browser):
+        self.folder = folder
+        self.config_lock = threading.Lock()
+        self.config_file = folder / "config.json"
+        self.state_file = folder / "running.json"
+        self.config = background.read_json(self.config_file)
+        folder_value = self.config.get("data_dir")
+        self.data_dir = folder_value if isinstance(folder_value, str) else None
+        self.hidden = hidden
+        self.browser = browser
+        self.token = secrets.token_urlsafe(32)
+        self.commands = queue.Queue()
+        self.stopping = threading.Event()
+        self.awake = background.KeepAwake()
+        self.login = login_registration() if not browser else None
+        self.tray = None
+        self.window = None
+        self.setup = None
+        self.boot_thread = None
+        self.server = None
+        self.ready = False
+        self.error = None
+        self.closed = False
+        self.mac_termination_pending = False
+
+    def save_config(self, **changes):
+        with self.config_lock:
+            updated = {**self.config, **changes}
+            background.write_json(self.config_file, updated)
+            self.config = updated
+
+    def open(self):
+        from inventory_hub import server as hub
+
+        self.listener = background.DesktopListener(self.token, self.commands.put)
+        self.server = hub.serve(self.listener, "127.0.0.1", 0, "web")
+        self.url = f"http://127.0.0.1:{self.server.effective_port}"
+        self.enter = f"{self.url}/_desktop/enter/?t={self.token}"
+        background.write_json(self.state_file, {"url": self.url, "token": self.token, "pid": os.getpid()})
+
+    def boot(self):
         try:
-            if existing:
-                return window.load_url(existing) if window else open_in_browser(existing)
-            if setup:
-                setup.done.wait()
-                data_dir = str(setup.result)
-            server, url = start_django(data_dir, token)
-            state["server"] = server
-            write_json(app_folder() / "running.json", {"url": url, "token": token, "pid": os.getpid()})
-            enter = f"{url}/_desktop/enter/?t={token}"
-            if setup:
-                setup.app_url = enter  # the wizard page moves itself on
-            elif window:
-                window.load_url(enter)
-            else:
-                open_in_browser(enter)
-            if window:
-                window.set_title(window_title(data_dir))
+            if self.setup:
+                self.setup.done.wait()
+                if self.stopping.is_set():
+                    return
+                self.data_dir = str(self.setup.result)
+                self.save_config(data_dir=self.data_dir)
+            if self.stopping.is_set():
+                return
+            self.listener.app = start_django(self.data_dir, self.token)
+            self.commands.put("ready")
         except Exception as problem:
             log.exception("Start-up failed")
-            if setup:
-                setup.error = str(problem)
-            message_box(f"{PRODUCT} could not start.\n\n{problem}\n\nDetails are in {app_folder() / 'app.log'}")
-            os._exit(1)
+            self.error = problem
+            self.commands.put("failed")
 
-    if use_browser:
-        setup = None if (data_dir or existing) else Setup(choose_folder=tk_choose_folder)
-        if setup:
-            open_in_browser(setup.url)
-        boot(setup=setup)
-        print("Running. Press Ctrl+C to stop.")
+    def initialize_preferences(self):
         try:
-            while True:
-                time.sleep(1)
-        except KeyboardInterrupt:
+            if isinstance(self.login, background.WindowsLogin):
+                self.login.initialize()
+            elif self.login and ("start_at_login" not in self.config or self.login.enabled()):
+                self.login.set_enabled(True)
+                if "start_at_login" not in self.config:
+                    self.save_config(start_at_login=True)
+        except OSError:
+            log.exception("Could not register Home Inventory to start at login")
+        try:
+            self.awake.set_enabled(self.config.get("keep_awake", False) and not self.browser)
+        except OSError:
+            log.exception("Could not prevent idle sleep")
+        threading.Thread(target=updates.run, args=(self.stopping,), name="update-check", daemon=True).start()
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        self.stopping.set()
+        self.commands.put("stop")
+        if self.setup:
+            self.setup.done.set()
+        if self.boot_thread:
+            self.boot_thread.join()
+        from inventory_hub import cloud, runtime
+        for component in (self.awake, runtime.controller, cloud.controller):
+            if component:
+                try:
+                    component.stop()
+                except Exception:
+                    log.exception("Could not stop a hub component")
+        try:
+            if self.server:
+                # Waitress owns the select loop. Close its sockets on that thread.
+                self.server.trigger.pull_trigger(self.server.close)
+                self.server.task_dispatcher.shutdown()
+            if self.setup:
+                self.setup.close()
+        finally:
+            self.state_file.unlink(missing_ok=True)
+
+    def entries(self):
+        from inventory_hub.cloud import status
+
+        connected = {"connected": "Connected", "connecting": "Connecting", "problem": "Connection problem", "off": "Off"}
+        try:
+            starts_at_login = self.login.enabled() if self.login else False
+        except OSError:
+            starts_at_login = False
+        yield "Open Home Inventory", "show", True, None
+        yield "Phones and devices", "devices", self.ready, None
+        yield f"Away from home: {connected[status()]}", "remote", self.ready, None
+        yield "Start when the computer starts", "login", self.ready and self.login is not None, starts_at_login
+        yield "Keep this computer awake", "awake", self.ready, self.config.get("keep_awake", False)
+        yield "Open data folder", "folder", self.ready, None
+        release = updates.available
+        if release:
+            yield f"Update available: {release.version}", "update", True, None
+        yield "Quit Home Inventory", "quit", True, None
+
+    def hide_window(self):
+        if not self.tray or self.stopping.is_set() or self.quitting:
+            return
+        self.window.hide()
+        if IS_MAC:
+            tray.mac_visibility(False)
+        self.commands.put("closed-window")
+        return False
+
+    def windows_session_close(self, _sender, args):
+        # pywebview's closing event has no close reason. Let logoff and Restart Manager proceed.
+        if str(args.CloseReason) in ("WindowsShutDown", "TaskManagerClosing"):
+            self.quitting = True
+            args.Cancel = False
+
+    def show_window(self, route=None):
+        if self.browser:
+            open_in_browser(self.enter if self.ready else self.setup.url)
+            return
+        if route and self.ready:
+            self.window.load_url(self.url + route)
+        if IS_MAC:
+            tray.mac_visibility(True)
+        if self.window.events.minimized.is_set():
+            self.window.events.minimized.clear()
+            self.window.restore()
+        self.window.show()
+
+    def handle(self, command):
+        if command == "ready":
+            self.initialize_preferences()
+            self.ready = True
+            had_setup = self.setup is not None
+            if self.setup:
+                self.setup.app_url = self.enter
+                self.setup.close()  # the accepted finish request can deliver its reply after the listener closes
+                self.setup = None
+            if self.window:
+                self.window.set_title(window_title(self.data_dir))
+                if not had_setup:
+                    self.window.load_url(self.enter)
+                log.info("Desktop window is ready")
+            elif not had_setup:
+                open_in_browser(self.enter)
+        elif command == "failed":
+            if self.setup:
+                self.setup.error = str(self.error)
+                self.setup.launched.set()
+            if not self.hidden:
+                message_box(f"{PRODUCT} could not start.\n\n{self.error}\n\nDetails are in {self.folder / 'app.log'}")
+            return False
+        elif command == "show":
+            if not self.browser or self.ready or self.setup:
+                self.show_window()
+        elif command in ("devices", "remote"):
+            self.show_window(f"/settings/{command}/")
+        elif command == "folder":
+            from inventory_hub.server import open_folder
+            open_folder(self.data_dir)
+        elif command == "login" and self.login:
+            enabled = not self.login.enabled()
+            self.login.set_enabled(enabled)
+            try:
+                self.save_config(start_at_login=enabled)
+            except OSError:
+                self.login.set_enabled(not enabled)
+                raise
+        elif command == "awake":
+            enabled = not self.config.get("keep_awake", False)
+            self.awake.set_enabled(enabled)
+            try:
+                self.save_config(keep_awake=enabled)
+            except OSError:
+                self.awake.set_enabled(not enabled)
+                raise
+        elif command == "closed-window" and not self.config.get("close_notice_shown"):
+            place = "menu bar" if IS_MAC else "system tray"
+            self.tray.notify(f"Home Inventory is still running. Find it in the {place}.")
+            self.save_config(close_notice_shown=True)
+        elif command == "update":
+            release = updates.available
+            if release:
+                webbrowser.open(release.url)
+        return True
+
+    def start_boot(self):
+        self.boot_thread = threading.Thread(target=self.boot, name="hub-startup", daemon=True)
+        self.boot_thread.start()
+
+    def run_commands(self):
+        if self.window:
+            while not self.window.events.shown.wait(0.1):
+                if self.stopping.is_set():
+                    return
+            if IS_WINDOWS:
+                self.window.native.FormClosing += self.windows_session_close
+        while not self.stopping.is_set():
+            command = self.commands.get()
+            if command == "stop":
+                return
+            if command == "terminate":
+                self.mac_termination_pending = True
+                command = "quit"
+            try:
+                if command != "quit" and self.handle(command):
+                    continue
+            except Exception as error:
+                log.exception("Could not %s", command)
+                if command == "ready":
+                    self.error = error
+                    self.quitting = True
+                    if self.window:
+                        self.window.destroy()
+                    return
+                if command != "ready" and not self.browser:
+                    message_box("Home Inventory couldn't make that change. See app.log for details.")
+                continue
+            self.quitting = True
+            if self.window:
+                self.window.destroy()
             return
 
-    import webview
-    webview.settings["ALLOW_DOWNLOADS"] = True
-    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    holder = {}
+    def run(self):
+        self.quitting = False
+        if self.browser:
+            if not self.data_dir:
+                self.setup = Setup(choose_folder=tk_choose_folder)
+                open_in_browser(self.setup.url)
+            self.start_boot()
+            try:
+                self.run_commands()
+            except KeyboardInterrupt:
+                pass
+            return
+        import webview
 
-    def choose_folder(current):
-        result = holder["window"].create_file_dialog(webview.FileDialog.FOLDER, directory=current)
-        return result[0] if result else None
+        def choose_folder(current):
+            result = self.window.create_file_dialog(webview.FileDialog.FOLDER, directory=current)
+            return result[0] if result else None
 
-    setup = None if (data_dir or existing) else Setup(choose_folder=choose_folder)
-    window = webview.create_window(
-        f"Set up {PRODUCT}" if setup else window_title(data_dir),
-        url=setup.url if setup else None, html=None if setup else SPLASH,
-        width=1280, height=860, min_size=(420, 600), text_select=True)
-    holder["window"] = window
-    webview.start(boot, (window, setup), private_mode=False, storage_path=str(app_folder() / "webview"))
-    # Window closed: stop the web server and leave.
-    if state.get("server"):
-        from inventory_hub import runtime
-        if runtime.controller:
-            runtime.controller.stop()
-        from inventory_hub import cloud
-        if cloud.controller:
-            cloud.controller.stop()  # also ends cloudflared
-        state["server"].close()
-        (app_folder() / "running.json").unlink(missing_ok=True)
+        if not self.data_dir:
+            self.setup = Setup(choose_folder=choose_folder)
+        webview.settings["ALLOW_DOWNLOADS"] = True
+        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+        self.window = webview.create_window(
+            f"Set up {PRODUCT}" if self.setup else window_title(self.data_dir),
+            url=self.setup.url if self.setup else None, html=None if self.setup else SPLASH,
+            width=1280, height=860, min_size=(420, 600), text_select=True, hidden=self.hidden,
+        )
+        self.tray_image = ROOT / "catalog" / "static" / "catalog" / "brand" / "favicon-48.png"
+        if IS_WINDOWS:
+            try:
+                self.tray = tray.WindowsTray(self.tray_image, self.entries, self.commands.put)
+            except Exception:
+                log.exception("Could not start the system tray")
+                self.window.hidden = False  # keep a visible way to control the hub
+        if IS_MAC:
+            self.tray = tray.mac_tray(self.tray_image, self.entries, self.commands.put, self.hidden)
+        self.window.events.closing += self.hide_window
+        self.start_boot()
+        worker = threading.Thread(target=self.run_commands, name="desktop-commands", daemon=True)
+        worker.start()
+        try:
+            webview.start(private_mode=False, storage_path=str(self.folder / "webview"))
+        finally:
+            self.stopping.set()
+            self.commands.put("stop")
+            worker.join(timeout=3)
+            try:
+                if self.tray:
+                    self.tray.stop()
+            finally:
+                self.close()
+                if self.mac_termination_pending:
+                    tray.mac_terminate()
+
+
+def main():
+    if run_python_snippet():
+        return 0
+    folder = app_folder()
+    lock = background.InstanceLock(folder / "instance.lock")
+    hidden = "--background" in sys.argv
+    quit_only = "--quit" in sys.argv
+    if not lock.acquire():
+        command = "quit" if quit_only else "background" if hidden else "show"
+        result = relay_launch(lock, folder / "running.json", command)
+        # The former owner may have exited during boot or teardown, before accepting Show.
+        if result == 0 or command != "show" or not lock.acquire():
+            return result
+    try:
+        if quit_only:
+            return 0
+        setup_logging()
+        add_ocr_tools_to_path()
+        os.environ.setdefault("INVENTORY_BRANDING_FOLDER", "Branding")
+        hub = DesktopHub(folder, hidden=hidden, browser="--browser" in sys.argv)
+        if "--reset" in sys.argv and not hidden:
+            hub.data_dir = None
+        if not hub.data_dir or not Path(hub.data_dir).is_dir():
+            if hidden:
+                log.info("Background start skipped because the inventory folder is not set up or is unavailable")
+                return 0
+            if hub.data_dir:
+                message_box(f"Your inventory folder is missing:\n{hub.data_dir}\n\nReconnect the drive, or choose a folder again.")
+            hub.data_dir = None
+        try:
+            hub.open()
+            hub.run()
+        finally:
+            hub.close()
+        return 1 if hub.error else 0
+    finally:
+        lock.close()
 
 
 def tk_choose_folder(current):
@@ -412,8 +726,9 @@ def tk_choose_folder(current):
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except Exception:
         logging.getLogger("inventory.desktop").error(traceback.format_exc())
-        message_box(f"{PRODUCT} stopped unexpectedly.\n\n{traceback.format_exc(limit=3)}")
+        if "--background" not in sys.argv and "--quit" not in sys.argv:
+            message_box(f"{PRODUCT} stopped unexpectedly.\n\n{traceback.format_exc(limit=3)}")
         raise
