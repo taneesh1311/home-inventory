@@ -1,4 +1,5 @@
 """Smoke-test an already-built desktop executable using disposable local data."""
+import argparse
 import http.client
 import json
 import os
@@ -29,7 +30,7 @@ def wait_for_hub(process, running_file):
     raise RuntimeError("The bundled desktop hub did not start")
 
 
-def smoke(executable, native=False):
+def smoke(executable, native=False, upgrade_with=None):
     backend = ("import pystray._win32, webview.platforms.winforms" if os.name == "nt" else
                "import AppKit, webview.platforms.cocoa")
     imports = subprocess.check_output([executable, "-X", "utf8", "-c",
@@ -49,6 +50,8 @@ def smoke(executable, native=False):
         env = {**os.environ, "APPDATA": folder, "HOME": folder, "INVENTORY_NO_BROWSER": "1"}
         if native and os.name == "nt" and os.environ.get("GITHUB_ACTIONS") != "true":
             raise RuntimeError("Use a disposable Windows CI user for the native login registry test")
+        if upgrade_with and not (native and os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true"):
+            raise ValueError("Installer upgrades require the disposable Windows CI profile")
         arguments = ["--background"] if native else ["--browser", "--background"]
         with subprocess.Popen([executable, *arguments], env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
@@ -70,7 +73,12 @@ def smoke(executable, native=False):
                     subprocess.run([executable, *arguments], env=env, check=True, timeout=15)
                     if json.loads(running.read_bytes()) != record:
                         raise RuntimeError("Duplicate launch changed the hub instance")
-                subprocess.run([executable, "--quit"], env=env, check=True, timeout=45)
+                if upgrade_with:
+                    # The installer must find the hidden copy and wait for it before replacing files.
+                    subprocess.run([upgrade_with, "/VERYSILENT", "/NORESTART",
+                                    f"/DIR={Path(executable).parent}"], env=env, check=True, timeout=100)
+                else:
+                    subprocess.run([executable, "--quit"], env=env, check=True, timeout=45)
                 if process.wait(timeout=10) != 0 or running.exists():
                     raise RuntimeError("The hub did not shut down cleanly")
             finally:
@@ -81,4 +89,9 @@ def smoke(executable, native=False):
 
 
 if __name__ == "__main__":
-    smoke(str(Path(sys.argv[1]).resolve()), native="--native" in sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("--native", action="store_true")
+    parser.add_argument("--upgrade-with", type=Path)
+    args = parser.parse_args()
+    smoke(str(args.executable.resolve()), args.native, args.upgrade_with)

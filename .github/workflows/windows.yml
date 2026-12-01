@@ -42,13 +42,13 @@ jobs:
           try {
             $command = Get-ItemPropertyValue $runKey 'Home Inventory'
             if ($command -ne """$app"" --background") { throw 'Incorrect login registration' }
-            .\.venv-desktop\Scripts\python.exe desktop/smoke.py "$app" --native
+            .\.venv-desktop\Scripts\python.exe desktop/smoke.py "$app" --native --upgrade-with "$setup"
             if ($LASTEXITCODE) { throw 'Installed app failed its native smoke test' }
           } finally {
             $removed = Start-Process (Join-Path $installDir 'unins000.exe') -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
             if ($removed.ExitCode) { throw "Uninstaller failed with exit code $($removed.ExitCode)" }
           }
-          if (Get-ItemPropertyValue $runKey 'Home Inventory' -ErrorAction SilentlyContinue) { throw 'Login entry survived uninstall' }
+          if ($null -ne (Get-Item $runKey).GetValue('Home Inventory')) { throw 'Login entry survived uninstall' }
       - uses: actions/upload-artifact@v4
         with:
           name: HomeInventory-Setup
