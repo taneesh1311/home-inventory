@@ -2,15 +2,17 @@ import io
 import json
 import plistlib
 import tempfile
+import threading
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from wsgiref.simple_server import make_server
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from desktop import background
-from inventory_hub import cloud, server, updates
+from inventory_hub import cloud, updates
 
 
 class Registry:
@@ -136,16 +138,17 @@ class DesktopInstanceTests(SimpleTestCase):
     def test_running_file_can_reach_the_private_listener_before_django_starts(self):
         dispatch = mock.Mock()
         listener = background.DesktopListener(self.token, dispatch)
-        httpd = server.serve(listener, "127.0.0.1", 0, "desktop-test")
-        try:
-            with tempfile.TemporaryDirectory() as folder:
+        with make_server("127.0.0.1", 0, listener) as httpd, tempfile.TemporaryDirectory() as folder:
+            worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+            worker.start()
+            try:
                 path = Path(folder) / "running.json"
-                background.write_json(path, {"url": f"http://127.0.0.1:{httpd.effective_port}", "token": self.token})
+                background.write_json(path, {"url": f"http://127.0.0.1:{httpd.server_port}", "token": self.token})
                 self.assertTrue(background.signal_instance(path, "quit", timeout=2))
-            dispatch.assert_called_once_with("quit")
-        finally:
-            httpd.close()
-            httpd.task_dispatcher.shutdown()
+                dispatch.assert_called_once_with("quit")
+            finally:
+                httpd.shutdown()
+                worker.join()
 
 
 class DesktopUpdateTests(SimpleTestCase):
@@ -188,3 +191,43 @@ class DesktopUpdateTests(SimpleTestCase):
             request.META["REMOTE_ADDR"] = "127.0.0.1"
             request.user.is_staff = False
             self.assertEqual(updates.context(request), {})
+
+
+class DesktopTunnelShutdownTests(SimpleTestCase):
+    def test_quit_during_cloudflared_start_terminates_the_child(self):
+        spawning = threading.Event()
+        allow_spawn = threading.Event()
+        exited = threading.Event()
+        child = mock.Mock()
+
+        def stdout_until_exit():
+            if exited.wait(5):
+                yield ""
+
+        child.stdout = stdout_until_exit()
+        child.poll.return_value = None
+        child.terminate.side_effect = exited.set
+
+        def popen(*args, **kwargs):
+            spawning.set()
+            allow_spawn.wait(5)
+            return child
+
+        tunnel = cloud.Tunnel()
+        stop = threading.Thread(target=tunnel.stop, daemon=True)
+        with mock.patch.object(cloud, "cloudflared_path", return_value="cloudflared"), \
+                mock.patch.object(cloud.subprocess, "Popen", side_effect=popen):
+            tunnel.start("test-token")
+            try:
+                self.assertTrue(spawning.wait(5))
+                stop.start()
+                self.assertTrue(tunnel.stopping.wait(5))
+            finally:
+                allow_spawn.set()
+                if stop.ident is not None:
+                    stop.join(10)
+                if stop.is_alive() or stop.ident is None:
+                    exited.set()
+            self.assertFalse(stop.is_alive())
+            child.terminate.assert_called_once()
+            self.assertFalse(tunnel.running)

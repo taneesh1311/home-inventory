@@ -51,7 +51,18 @@ stage=$(mktemp -d)
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-hdiutil create -quiet -volname "Home Inventory" -srcfolder "$stage" -format UDZO -ov "$dmg"
+# Hosted Mac runners can briefly hold disk image resources after the bundle is signed.
+for attempt in 1 2 3 4 5; do
+  if output=$(hdiutil create -volname "Home Inventory" -srcfolder "$stage" -format UDZO -ov "$dmg" 2>&1); then
+    echo "$output"
+    break
+  fi
+  echo "$output" >&2
+  if [ "$attempt" -eq 5 ]; then
+    exit 1
+  fi
+  sleep "$((attempt * 3))"
+done
 
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
   codesign --force --timestamp --sign "$MAC_SIGN_IDENTITY" "$dmg"

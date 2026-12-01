@@ -32,11 +32,11 @@ def wait_for_hub(process, running_file):
 def smoke(executable):
     backend = ("import pystray._win32, webview.platforms.winforms" if os.name == "nt" else
                "import AppKit, webview.platforms.cocoa")
-    subprocess.run([executable, "-X", "utf8", "-c",
+    imports = subprocess.check_output([executable, "-X", "utf8", "-c",
                     f"{backend}; import desktop.tray, zeroconf, pypdfium2, zxingcpp, waitress, inventory_hub;"
                     " print('Bundle imports OK:', inventory_hub.VERSION)"],
-                   stdout=subprocess.PIPE, check=True, timeout=35).stdout.decode().strip()
-    print("Bundled native backend and hub imports passed", flush=True)
+                                      timeout=35, text=True)
+    print(imports.strip(), flush=True)
 
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
