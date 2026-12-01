@@ -30,13 +30,30 @@ jobs:
         run: |
           python -m venv .venv-desktop
           ./desktop/build.ps1
-      - name: Smoke test the built app
+      - name: Install, check hidden startup and uninstall
         shell: pwsh
-        run: .\.venv-desktop\Scripts\python.exe desktop/smoke.py "dist/Home Inventory/Home Inventory.exe"
+        run: |
+          $setup = (Get-ChildItem 'dist/HomeInventory-Setup-*.exe' -ErrorAction Stop).FullName
+          $installDir = Join-Path $env:RUNNER_TEMP 'Installed Home Inventory'
+          $app = Join-Path $installDir 'Home Inventory.exe'
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $installed = Start-Process $setup -ArgumentList "/VERYSILENT /NORESTART /DIR=""$installDir""" -Wait -PassThru
+          if ($installed.ExitCode) { throw "Installer failed with exit code $($installed.ExitCode)" }
+          try {
+            $command = Get-ItemPropertyValue $runKey 'Home Inventory'
+            if ($command -ne """$app"" --background") { throw 'Incorrect login registration' }
+            .\.venv-desktop\Scripts\python.exe desktop/smoke.py "$app" --native
+            if ($LASTEXITCODE) { throw 'Installed app failed its native smoke test' }
+          } finally {
+            $removed = Start-Process (Join-Path $installDir 'unins000.exe') -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+            if ($removed.ExitCode) { throw "Uninstaller failed with exit code $($removed.ExitCode)" }
+          }
+          if (Get-ItemPropertyValue $runKey 'Home Inventory' -ErrorAction SilentlyContinue) { throw 'Login entry survived uninstall' }
       - uses: actions/upload-artifact@v4
         with:
           name: HomeInventory-Setup
           path: dist/HomeInventory-Setup-*.exe
+          if-no-files-found: error
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:

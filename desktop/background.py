@@ -112,7 +112,7 @@ class MacLogin:
 def _on_mains():
     # SYSTEM_POWER_STATUS starts with four BYTEs followed by two DWORDs.
     status = (ctypes.c_ubyte * 12)()
-    return not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)) or status[0] != 0
+    return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status))) and status[0] == 1
 
 
 class KeepAwake:

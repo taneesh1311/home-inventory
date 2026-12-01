@@ -59,7 +59,7 @@ jobs:
           MAC_NOTARY_PROFILE: ${{ secrets.APPLE_ID != '' && 'home-inventory' || '' }}
         run: bash desktop/build-mac.sh
       - name: Smoke test the built app
-        run: .venv-desktop/bin/python desktop/smoke.py "dist/Home Inventory.app/Contents/MacOS/Home Inventory"
+        run: .venv-desktop/bin/python desktop/smoke.py "dist/Home Inventory.app/Contents/MacOS/Home Inventory" --native
       - uses: actions/upload-artifact@v4
         with:
           name: HomeInventory-mac-${{ matrix.runner }}

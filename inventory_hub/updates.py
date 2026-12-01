@@ -1,4 +1,5 @@
 """Read-only desktop update notices from the project's public GitHub releases."""
+import http.client
 import json
 import re
 import urllib.request
@@ -44,15 +45,15 @@ def run(stopping):
     while not stopping.is_set():
         try:
             available = check()
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             pass  # Keep the last known result when GitHub is unavailable.
         stopping.wait(24 * 60 * 60)
 
 
 def context(request):
     from django.conf import settings
-    user = request.user
-    if (available and settings.INVENTORY_DESKTOP and user.is_authenticated and (user.is_staff or user.is_superuser)
+    user = getattr(request, "user", None)
+    if (available and settings.INVENTORY_DESKTOP and user and user.is_authenticated and (user.is_staff or user.is_superuser)
             and not request.META.get("inventory.remote") and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")):
         return {"desktop_update": available}
     return {}

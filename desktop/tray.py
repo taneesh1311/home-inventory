@@ -129,7 +129,4 @@ def mac_visibility(visible):
 
 def mac_terminate():
     import AppKit
-    from PyObjCTools import AppHelper
-
-    app = AppKit.NSApplication.sharedApplication()
-    AppHelper.callAfter(app.replyToApplicationShouldTerminate_, True)
+    AppKit.NSApplication.sharedApplication().replyToApplicationShouldTerminate_(True)

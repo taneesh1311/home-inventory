@@ -12,12 +12,14 @@ PYTHON=${PYTHON:-python3.13}
 if [ ! -x .venv-desktop/bin/python ]; then
   "$PYTHON" -m venv .venv-desktop
 fi
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
 py=.venv-desktop/bin/python
 "$py" -m pip install --quiet --upgrade pip
 "$py" -m pip install --quiet -r requirements-desktop.txt
 
 if [ "${1:-}" != "--skip-tests" ]; then
-  INVENTORY_DATA="$(mktemp -d)/build-tests" "$py" manage.py test --verbosity 1
+  INVENTORY_DATA="$scratch/build-tests" "$py" manage.py test --verbosity 1
 fi
 
 # cloudflared for Away from home, checked against its published SHA-256.
@@ -28,7 +30,7 @@ case "$(uname -m)" in
 esac
 cf_dir=desktop/tools/cloudflared
 mkdir -p "$cf_dir"
-cf_tgz=$(mktemp -d)/cloudflared.tgz
+cf_tgz="$scratch/cloudflared.tgz"
 curl -fsSL -o "$cf_tgz" "https://github.com/cloudflare/cloudflared/releases/download/$cf_version/cloudflared-darwin-$cf_arch.tgz"
 echo "$cf_sha  $cf_tgz" | shasum -a 256 -c -
 tar -xzf "$cf_tgz" -C "$cf_dir" cloudflared
@@ -47,13 +49,14 @@ if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
 fi
 
 dmg="dist/HomeInventory-$version-$arch.dmg"
-stage=$(mktemp -d)
+stage="$scratch/stage"
+mkdir "$stage"
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
-rm -f "$dmg"
+image="$scratch/installer.dmg"
 # Hosted Mac runners can briefly hold disk image resources after the bundle is signed.
 for attempt in 1 2 3 4 5; do
-  if output=$(hdiutil create -volname "Home Inventory" -srcfolder "$stage" -format UDZO -ov "$dmg" 2>&1); then
+  if output=$(hdiutil create -volname "Home Inventory" -srcfolder "$stage" -format UDZO -ov "$image" 2>&1); then
     echo "$output"
     break
   fi
@@ -65,11 +68,12 @@ for attempt in 1 2 3 4 5; do
 done
 
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
-  codesign --force --timestamp --sign "$MAC_SIGN_IDENTITY" "$dmg"
+  codesign --force --timestamp --sign "$MAC_SIGN_IDENTITY" "$image"
   if [ -n "${MAC_NOTARY_PROFILE:-}" ]; then
-    xcrun notarytool submit "$dmg" --keychain-profile "$MAC_NOTARY_PROFILE" --wait
-    xcrun stapler staple "$dmg"
+    xcrun notarytool submit "$image" --keychain-profile "$MAC_NOTARY_PROFILE" --wait
+    xcrun stapler staple "$image"
   fi
 fi
+mv -f "$image" "$dmg"
 echo "Mac app: $app"
 echo "Disk image: $dmg"

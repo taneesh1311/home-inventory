@@ -19,4 +19,4 @@ On the Mac, drag the app to Applications before opening it. Use a disposable inv
 4. Toggle **Keep this computer awake** and check `pmset -g assertions` for the `caffeinate` idle sleep assertion. Check that it disappears when disabled. The display can sleep.
 5. Quit from the menu bar and try Command+Q separately. Confirm the hub stops responding and its `cloudflared` and `caffeinate` children, if running, have stopped.
 
-The bundled smoke test exercises imports and the hub lifecycle in browser mode. The native menu, Finder reopen, macOS login and sleep behaviour need a Mac desktop session.
+CI starts the packaged app in native hidden mode, checks its LaunchAgent and exercises duplicate launches and shutdown. The local smoke command above uses browser mode. The native menu, Finder reopen, macOS login and sleep behaviour need a Mac desktop session.

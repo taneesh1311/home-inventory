@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import plistlib
@@ -231,3 +232,57 @@ class DesktopTunnelShutdownTests(SimpleTestCase):
             self.assertFalse(stop.is_alive())
             child.terminate.assert_called_once()
             self.assertFalse(tunnel.running)
+
+
+class DesktopSetupTests(SimpleTestCase):
+    def test_setup_handoff_preserves_existing_files_and_closes_listener(self):
+        from desktop.launcher import Setup
+
+        setup = Setup(lambda _: None)
+        port = setup.server.server_port
+        with tempfile.TemporaryDirectory() as folder:
+            existing = Path(folder) / ".write-test"
+            existing.write_text("existing household file")
+            def submit():
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+                try:
+                    connection.request("POST", "/api/finish", json.dumps({"folder": folder, "house": "Test"}),
+                                       {"Origin": setup.origin, "X-Setup-Token": setup.token})
+                    response = connection.getresponse()
+                    return response.status, json.load(response)
+                finally:
+                    connection.close()
+
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(submit)
+                try:
+                    self.assertTrue(setup.done.wait(5))
+                    self.assertEqual(submit()[0], 409)
+                    setup.app_url = "http://127.0.0.1:1234/"
+                finally:
+                    setup.close()
+                self.assertEqual(pending.result(), (200, {"url": setup.app_url}))
+                self.assertEqual(existing.read_text(), "existing household file")
+                self.assertEqual(setup.server.fileno(), -1)
+
+    def test_setup_api_requires_the_wizard_capability(self):
+        from desktop.launcher import Setup
+        setup = Setup(lambda _: None)
+        self.addCleanup(setup.close)
+        conn = http.client.HTTPConnection("127.0.0.1", setup.server.server_port, timeout=2)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/api/defaults")
+        self.assertEqual(conn.getresponse().status, 403)
+
+    def test_failed_save_keeps_previous_in_memory_preferences(self):
+        from desktop.launcher import DesktopHub
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            hub = DesktopHub(folder, hidden=False, browser=True)
+            hub.save_config(data_dir=directory)
+            with mock.patch.object(background, "write_json", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    hub.save_config(keep_awake=True)
+            self.assertEqual(hub.config, {"data_dir": directory})
+            self.assertEqual(hub.config, background.read_json(hub.config_file))

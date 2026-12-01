@@ -29,7 +29,7 @@ def wait_for_hub(process, running_file):
     raise RuntimeError("The bundled desktop hub did not start")
 
 
-def smoke(executable):
+def smoke(executable, native=False):
     backend = ("import pystray._win32, webview.platforms.winforms" if os.name == "nt" else
                "import AppKit, webview.platforms.cocoa")
     imports = subprocess.check_output([executable, "-X", "utf8", "-c",
@@ -47,10 +47,25 @@ def smoke(executable):
         (config / "config.json").write_text(json.dumps({"data_dir": str(data)}), encoding="utf-8")
         running = config / "running.json"
         env = {**os.environ, "APPDATA": folder, "HOME": folder, "INVENTORY_NO_BROWSER": "1"}
-        with subprocess.Popen([executable, "--browser", "--background"], env=env,
+        if native and os.name == "nt" and os.environ.get("GITHUB_ACTIONS") != "true":
+            raise RuntimeError("Use a disposable Windows CI user for the native login registry test")
+        arguments = ["--background"] if native else ["--browser", "--background"]
+        with subprocess.Popen([executable, *arguments], env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
             try:
                 record = wait_for_hub(process, running)
+                if native:
+                    log_path = config / "app.log"
+                    deadline = time.monotonic() + 45
+                    while "Desktop window is ready" not in log_path.read_text(encoding="utf-8", errors="replace"):
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            raise RuntimeError("Native window did not finish startup")
+                        time.sleep(0.2)
+                    if sys.platform == "darwin":
+                        import plistlib
+                        agent = root / "Library/LaunchAgents/com.homeinventory.desktop.plist"
+                        assert plistlib.loads(agent.read_bytes())["ProgramArguments"] == [executable, "--background"]
+                    print("Native window ready after hidden launch", flush=True)
                 for arguments in (["--background"], []):
                     subprocess.run([executable, *arguments], env=env, check=True, timeout=15)
                     if json.loads(running.read_bytes()) != record:
@@ -66,4 +81,4 @@ def smoke(executable):
 
 
 if __name__ == "__main__":
-    smoke(str(Path(sys.argv[1]).resolve()))
+    smoke(str(Path(sys.argv[1]).resolve()), native="--native" in sys.argv[2:])

@@ -8,9 +8,12 @@ Set-Location $root
 $python = Join-Path $root '.venv-desktop\Scripts\python.exe'
 if (-not (Test-Path $python)) {
     py -3.13 -m venv .venv-desktop
+    if ($LASTEXITCODE) { throw "Could not create the desktop environment." }
 }
 & $python -m pip install --quiet --upgrade pip
+if ($LASTEXITCODE) { throw 'Could not update pip.' }
 & $python -m pip install --quiet -r requirements-desktop.txt
+if ($LASTEXITCODE) { throw 'Could not install desktop dependencies.' }
 if (-not $SkipTests) {
     $env:INVENTORY_DATA = Join-Path $env:TEMP 'home-inventory-build-tests'
     & $python manage.py test --verbosity 1

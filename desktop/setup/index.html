@@ -122,6 +122,10 @@
 </main>
 
 <script>
+const setupToken = location.hash.slice(1);
+function setupRequest(path, options = {}) {
+  return fetch(path, {...options, headers: {...options.headers, 'X-Setup-Token': setupToken}});
+}
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const MARK = $('[data-logo-box]').innerHTML;
 const state = { step: 0, logo: null, nameTouched: false, folderTouched: false, documents: '' };
@@ -166,7 +170,7 @@ async function finish() {
   show(4);
   const body = { house: houseName(), app_name: appName.value.trim(), accent: accent.value,
                  font: ($('input[name=font]:checked') || {}).value, folder: folder.value.trim(), logo: state.logo };
-  const reply = await fetch('/api/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  const reply = await setupRequest('/api/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   const data = reply ? await reply.json().catch(() => ({})) : {};
   if (!reply || !reply.ok) {
     const error = data.error || 'Something went wrong. Try again.';
@@ -174,12 +178,7 @@ async function finish() {
     return fail(error);
   }
   $('[data-status]').textContent = 'Starting the app…';
-  for (;;) {
-    const status = await fetch('/api/status').then(r => r.json()).catch(() => ({}));
-    if (status.url) { location.replace(status.url); return; }
-    if (status.error) { $('[data-status]').textContent = 'The app could not start: ' + status.error; return; }
-    await new Promise(r => setTimeout(r, 400));
-  }
+  location.replace(data.url);
 }
 
 $('[data-next]').addEventListener('click', () => {
@@ -216,7 +215,7 @@ $('#logo').addEventListener('change', e => {
 });
 $('[data-clear-logo]').addEventListener('click', () => { state.logo = null; $('#logo').value = ''; $('[data-logo-box]').innerHTML = MARK; $('[data-clear-logo]').hidden = true; refresh(); });
 $('[data-browse]').addEventListener('click', async () => {
-  const reply = await fetch('/api/browse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: state.documents }) }).then(r => r.json()).catch(() => ({}));
+  const reply = await setupRequest('/api/browse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: state.documents }) }).then(r => r.json()).catch(() => ({}));
   if (reply.path) {
     // Picking a parent folder (e.g. Documents) puts the inventory in its own named folder inside it.
     folder.value = /inventory/i.test(reply.path.split('\\').pop()) ? reply.path : reply.path.replace(/\\+$/, '') + '\\' + safe(chosenName());
@@ -224,7 +223,7 @@ $('[data-browse]').addEventListener('click', async () => {
   }
 });
 
-fetch('/api/defaults').then(r => r.json()).then(d => {
+setupRequest('/api/defaults').then(r => r.json()).then(d => {
   state.documents = d.documents;
   const swatches = $('[data-swatches]');
   for (const [label, hex] of d.presets) {
