@@ -17,6 +17,7 @@ import ctypes
 import io
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import os
 import queue
 import secrets
@@ -117,17 +118,32 @@ def run_python_snippet():
     return True
 
 
+class WindowLogStream(io.TextIOBase):
+    """Capture console output in windowed bundles without a second open handle on the log."""
+    encoding = "utf-8"
+
+    def __init__(self, handler, level):
+        self.handler = handler
+        self.level = level
+
+    def write(self, text):
+        for line in text.splitlines():
+            if line.strip():
+                record = logging.LogRecord("desktop.console", self.level, "", 0, line, (), None)
+                self.handler.handle(record)
+        return len(text)
+
+
 def setup_logging():
-    log_file = app_folder() / "app.log"
-    if log_file.exists() and log_file.stat().st_size > 2_000_000:
-        log_file.replace(log_file.with_suffix(".old.log"))
-    handler = logging.FileHandler(log_file, encoding="utf-8")
+    handler = RotatingFileHandler(app_folder() / "app.log", maxBytes=2_000_000, backupCount=2,
+                                  encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler])
-    if sys.stdout is None or sys.stderr is None:  # windowed build has no console
-        stream = open(log_file, "a", encoding="utf-8", buffering=1)
-        sys.stdout = sys.stdout or stream
-        sys.stderr = sys.stderr or stream
+    if sys.stdout is None or sys.stderr is None:
+        # A logging failure must not recursively write back through the redirected stderr.
+        logging.raiseExceptions = False
+        sys.stdout = sys.stdout or WindowLogStream(handler, logging.INFO)
+        sys.stderr = sys.stderr or WindowLogStream(handler, logging.ERROR)
 
 
 def add_ocr_tools_to_path():

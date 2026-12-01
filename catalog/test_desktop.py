@@ -286,3 +286,22 @@ class DesktopSetupTests(SimpleTestCase):
                     hub.save_config(keep_awake=True)
             self.assertEqual(hub.config, {"data_dir": directory})
             self.assertEqual(hub.config, background.read_json(hub.config_file))
+
+
+class DesktopLogTests(SimpleTestCase):
+    def test_windowed_output_and_hub_logs_share_rotation(self):
+        import logging
+        from logging.handlers import RotatingFileHandler
+        from desktop.launcher import WindowLogStream
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "app.log"
+            handler = RotatingFileHandler(path, maxBytes=64, backupCount=2, encoding="utf-8")
+            try:
+                stream = WindowLogStream(handler, logging.ERROR)
+                for number in range(15):
+                    print(f"diagnostic from native window {number}", file=stream)
+                self.assertIn("14", path.read_text(encoding="utf-8"))
+                self.assertEqual(len(list(path.parent.glob("app.log*"))), 3)
+            finally:
+                handler.close()
