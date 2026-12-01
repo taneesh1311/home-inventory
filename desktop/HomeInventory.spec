@@ -28,6 +28,8 @@ hidden = (collect_submodules("catalog", filter=lambda name: ".test_" not in name
           + ["whitenoise.middleware", "pypdf", "pypdfium2", "pillow_heif", "zxingcpp", "qrcode", "waitress", "ifaddr"])
 if mac:
     hidden += ["webview.platforms.cocoa"]
+elif sys.platform == "win32":
+    hidden += ["pystray._win32"]
 cloud_url = root / "inventory_hub" / "cloud_url.txt"  # Away from home service address, written by CI
 if cloud_url.is_file():
     datas.append((str(cloud_url), "inventory_hub"))
@@ -37,7 +39,7 @@ if tools.is_dir():
 
 tests = ["catalog.test_labels", "catalog.test_people", "catalog.test_redesign", "catalog.test_studio",
          "catalog.test_workflow", "catalog.test_branding", "catalog.test_hub", "catalog.test_cloud",
-         "catalog.test_help"]
+         "catalog.test_help", "catalog.test_desktop"]
 a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root)], datas=datas, hiddenimports=hidden,
              excludes=["gunicorn", "tkinter", "matplotlib", "numpy.tests", "IPython", *tests], noarchive=False)
 pyz = PYZ(a.pure)
@@ -56,6 +58,7 @@ if mac:
             "CFBundleShortVersionString": version,
             "CFBundleVersion": version,
             "LSMinimumSystemVersion": "12.0",
+            "LSUIElement": True,  # the launcher restores Dock presence when the window opens
             "LSApplicationCategoryType": "public.app-category.productivity",
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "Copyright © 2026",

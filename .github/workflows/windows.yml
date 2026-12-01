@@ -30,6 +30,9 @@ jobs:
         run: |
           python -m venv .venv-desktop
           ./desktop/build.ps1
+      - name: Smoke test the built app
+        shell: pwsh
+        run: .\.venv-desktop\Scripts\python.exe desktop/smoke.py "dist/Home Inventory/Home Inventory.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: HomeInventory-Setup

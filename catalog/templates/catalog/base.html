@@ -33,6 +33,7 @@
 <main id="main" class="{% if user.is_authenticated %}workspace{% elif section == 'Help' %}public-page{% else %}signed-out{% endif %}">
 {% if user.is_authenticated %}{% include 'catalog/parts/header.html' %}{% endif %}
 <div class="content">
+  {% if desktop_update %}<p class="notice"><a href="{{ desktop_update.url }}" target="_blank" rel="noopener">Update available: {{ desktop_update.version }}</a></p>{% endif %}
   {% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}
 </div>
