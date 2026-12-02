@@ -123,8 +123,22 @@ class DesktopDevices(HubTestCase):
             controller.stop.assert_called_once()
         self.assertFalse(json.loads((self.data / "hub.json").read_text())["lan"])
 
-    @override_settings(INVENTORY_DESKTOP=False)
-    def test_devices_page_is_only_in_the_windows_app(self):
+    @override_settings(INVENTORY_DESKTOP=False, ALLOWED_HOSTS=["*"])
+    def test_always_on_hub_shows_how_to_connect_without_an_off_switch(self):
         get_user_model().objects.create_superuser("owner", password=PASSWORD)
         self.client.login(username="owner", password=PASSWORD)
-        self.assertEqual(self.client.get("/settings/devices/").status_code, 404)
+        with mock.patch("inventory_hub.runtime.lan_urls", return_value=["http://172.17.0.2:8381"]):
+            page = self.client.get("/settings/devices/", HTTP_HOST="192.168.1.50:8381")
+        self.assertContains(page, "http://192.168.1.50:8381")  # the address this browser is using comes first
+        self.assertContains(page, "QR code for the phone app")
+        self.assertNotContains(page, "Stop phones connecting")
+
+    def test_hub_info_logo_is_the_household_mark_in_its_colour(self):
+        from . import branding
+        from django.conf import settings
+        branding.save(settings.DATA, {**branding.load(settings.DATA), "accent": "#7B4B94"})
+        logo = json.loads(self.client.get("/api/hub/info").content)["logo"]
+        self.assertTrue(logo.startswith("/brand/mark.svg"))
+        mark = self.client.get(logo)
+        self.assertEqual(mark["Content-Type"], "image/svg+xml")
+        self.assertIn(b"<svg", mark.content)

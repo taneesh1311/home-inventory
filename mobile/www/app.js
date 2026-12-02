@@ -139,7 +139,14 @@ function discover() {
     const txt = service.txtRecord || {};
     if (!address || !txt.id) return;
     const url = `http://${address}:${service.port}`;
-    found.set(txt.id, { id: txt.id, url, name: txt.name, house: txt.house });
+    if (!found.has(txt.id)) {
+      // Ask the hub for its logo and colour so the list shows the household's own mark.
+      hubInfo(url).then(info => {
+        const hub = found.get(txt.id);
+        if (hub && info.id === txt.id) { Object.assign(hub, { accent: info.accent, logo: info.logo ? url + info.logo : '' }); drawFound(); }
+      }).catch(() => {});
+    }
+    found.set(txt.id, { ...found.get(txt.id), id: txt.id, url, name: txt.name, house: txt.house });
     // A saved hub whose address changed (new router lease): follow it.
     const hubs = saved();
     const match = hubs.find(h => h.id === txt.id);
@@ -214,6 +221,17 @@ if (CLOUD) {
 }
 drawSaved();
 discover();
+
+// Saved homes: pick up any change of name, logo or colour made on the hub since this phone last opened it.
+for (const hub of saved()) {
+  reach([hub.url, hub.remote], 3000).then(found => {
+    if (!found || found.info.id !== hub.id) return;
+    const { info, url } = found;
+    store(saved().map(h => h.id !== hub.id ? h : { ...h, name: info.name, house: info.house, accent: info.accent,
+                                                   logo: info.logo ? url + info.logo : '' }));
+    drawSaved();
+  });
+}
 
 // Reopen the last home straight away, unless the person came back here on purpose ("Switch home").
 (async () => {

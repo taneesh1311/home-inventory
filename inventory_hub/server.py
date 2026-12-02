@@ -255,6 +255,14 @@ def run_headless():
             log.exception("Network announcement failed; the hub still works by address")
     addresses = ", ".join(f"http://{a}:{port}" for a in lan_addresses()) or f"port {port}"
     log.info("Home Inventory %s is running: %s", VERSION, addresses)
+    # `docker stop`, launchd and kill send SIGTERM: stop the same way as Ctrl+C, so the announcement is
+    # withdrawn (on macOS that also ends the dns-sd helper instead of leaving it behind).
+    import signal
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, stop)
     try:
         while True:
             time.sleep(3600)
