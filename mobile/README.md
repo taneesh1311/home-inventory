@@ -28,13 +28,15 @@ After changing anything in `www/` or the config, run `npx cap sync`.
 
 One-off setup on the Mac mini:
 1. Install **Xcode** from the Mac App Store, open it once, and let it install its components.
-2. Install Node.js 22 or newer (from nodejs.org, or `brew install node`).
+2. Install Node.js 22 or newer (from nodejs.org, or `brew install node`), and CocoaPods (`brew install cocoapods`).
 3. Xcode → Settings → **Accounts** → add your Apple ID (the one with the Developer membership).
 4. Clone the repository and run, in `mobile/`:
    ```sh
    npm install
    npm run ios        # syncs and opens the project in Xcode
    ```
+
+   The iOS project uses **CocoaPods**, not Swift Package Manager, because the QR scanner plugin (Google ML Kit) only ships as a pod. Always open `ios/App/App.xcworkspace`, never `App.xcodeproj` (`npm run ios` opens the right one). If `pod install` fails with a Unicode/encoding error, run it with `LANG=en_US.UTF-8`.
 
 Then each time:
 1. Plug the iPhone in with a cable and unlock it. Tap **Trust** if asked.
