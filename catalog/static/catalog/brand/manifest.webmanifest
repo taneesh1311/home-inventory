@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Yewberry Inventory",
-  "short_name": "Yewberry",
+  "name": "YourInventory",
+  "short_name": "YourInventory",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
