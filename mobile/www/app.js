@@ -73,7 +73,7 @@ async function connect(address, remote = '') {
     remember(found.url, found.info, url.startsWith('http://') ? url : '');
     location.href = found.url + '/';
   } else {
-    status('Couldn\'t reach Home Inventory at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
+    status('Couldn\'t reach a hub at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
   }
 }
 
@@ -85,7 +85,7 @@ function hubButton(hub, subtitle) {
   const mark = hub.logo ? Object.assign(document.createElement('img'), { src: hub.logo, alt: '' }) : Object.assign(document.createElement('i'), { className: 'dot' });
   mark.onerror = () => mark.replaceWith(Object.assign(document.createElement('i'), { className: 'dot' }));
   const text = document.createElement('span');
-  text.append(Object.assign(document.createElement('strong'), { textContent: hub.name || 'Home Inventory' }),
+  text.append(Object.assign(document.createElement('strong'), { textContent: hub.name || 'Home' }),
               Object.assign(document.createElement('small'), { textContent: subtitle }));
   button.append(mark, text);
   button.addEventListener('click', () => connect(hub.url, hub.remote));
@@ -180,7 +180,7 @@ async function cloudSignIn(email, password) {
     const call = async (path, options) => {
       const response = await fetch(CLOUD + path, { ...options, cache: 'no-store' });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || 'Home Inventory Cloud answered ' + response.status);
+      if (!response.ok) throw new Error(body.error || 'YourInventory Cloud answered ' + response.status);
       return body;
     };
     const { token } = await call('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
