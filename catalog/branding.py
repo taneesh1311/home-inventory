@@ -1,8 +1,8 @@
 """Per-household branding: the house name, app name, logo, accent colour and font.
 
 Stored as branding.json (plus a branding folder of generated icons) in the data folder, so it
-travels with the household's data and backups. The defaults are the Yewberry brand, so an install
-that never touches the Branding page looks exactly as it always has.
+travels with the household's data and backups. The defaults are the product's own
+name (YourInventory); first-run setup asks each household for its own name.
 
 This module must import without Django configured: the Windows setup wizard uses it before the
 app starts.
@@ -18,8 +18,8 @@ from pathlib import Path
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 DEFAULT_ACCENT = "#5F7350"
 DEFAULTS = {
-    "house": "Yewberry",
-    "app_name": "Yewberry Inventory",
+    "house": "My home",
+    "app_name": "YourInventory",
     "accent": DEFAULT_ACCENT,
     "font": "inter",
     "logo": False,
@@ -271,7 +271,7 @@ def palette(accent):
 
 
 def theme_css(brand):
-    """Inline CSS that applies the household's colour and font; empty for the Yewberry defaults."""
+    """Inline CSS that applies the household's colour and font; empty for the defaults."""
     rules = []
     if brand["font"] != "inter":
         rules.append(":root{--font:%s}" % FONTS[brand["font"]][1])
