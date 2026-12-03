@@ -39,7 +39,7 @@ from desktop import background, tray
 from inventory_hub import updates
 
 APP_ID = "HomeInventory"
-PRODUCT = "Home Inventory"
+PRODUCT = "YourInventory"
 SETUP_DIR = ROOT / "desktop" / "setup"
 STYLE = ROOT / "catalog" / "static" / "catalog" / "style.css"
 log = logging.getLogger("inventory.desktop")
@@ -170,6 +170,7 @@ class Setup:
         self.launched = threading.Event()
         self.token = secrets.token_urlsafe(32)
         self.result = None
+        self.remote = None  # Join mode: the address of a hub that already runs elsewhere (NAS, always-on PC)
         self.app_url = None
         self.error = None
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -248,6 +249,20 @@ class Setup:
                     from inventory_hub.folders import folder_warning
                     folder = str(body.get("folder") or "").strip()
                     return self._send({"warning": folder_warning(folder) if folder else ""})
+                if self.path == "/api/find":
+                    return self._send({"hubs": find_hubs()})
+                if self.path == "/api/join":
+                    try:
+                        with setup.submission:
+                            if setup.done.is_set():
+                                return self._send({"error": "Setup has already finished."}, status=409)
+                            setup.join(body)
+                    except ValueError as problem:
+                        return self._send({"error": str(problem)}, status=400)
+                    setup.launched.wait()
+                    if not setup.app_url:
+                        return self._send({"error": setup.error or "YourInventory closed."}, status=503)
+                    return self._send({"url": setup.app_url})
                 if self.path == "/api/finish":
                     try:
                         with setup.submission:
@@ -301,6 +316,86 @@ class Setup:
             write_hub(folder, {**read_hub(folder), "backup_copy": str(backup_copy)})
         self.result = folder.resolve()
         self.done.set()
+
+
+    def join(self, body):
+        """Join mode: this computer doesn't hold the inventory; its window opens a hub that already runs on
+        a NAS or another computer."""
+        url, info = check_hub(body.get("address"))
+        self.remote = {"url": url, "name": info.get("name") or PRODUCT, "id": info.get("id", "")}
+        self.done.set()
+
+
+def hub_address(text):
+    """'192.168.1.50', 'nas.local:8381', 'http://x:8381/inventory/' -> 'http://x:8381'."""
+    from urllib.parse import urlsplit
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("Type the hub's address, like 192.168.1.50:8381.")
+    if "://" not in text:
+        text = "http://" + text
+    parts = urlsplit(text)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("That doesn't look like an address. Try something like 192.168.1.50:8381.")
+    port = parts.port or (8381 if parts.scheme == "http" else None)
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    return f"{parts.scheme}://{host}" + (f":{port}" if port else "")
+
+
+def check_hub(address, timeout=5):
+    """The hub's address and its /api/hub/info, or ValueError in plain words."""
+    import urllib.request
+    url = hub_address(address)
+    try:
+        with urllib.request.urlopen(url + "/api/hub/info", timeout=timeout) as response:
+            info = json.load(response)
+    except (OSError, ValueError):
+        raise ValueError(f"Couldn't reach YourInventory at {url}. Check the hub is switched on and this computer is "
+                         "on the same network.")
+    if not isinstance(info, dict) or info.get("app") != "home-inventory":
+        raise ValueError(f"{url} is not a YourInventory hub.")
+    if not info.get("onboarded", True):
+        raise ValueError(f"The hub at {url} isn't set up yet. Open {url} in a browser to name the home first.")
+    return url, info
+
+
+def find_hubs(wait=3.0):
+    """Hubs announcing themselves on this network (Bonjour), for the Join screen."""
+    from inventory_hub import SERVICE_TYPE
+    try:
+        from zeroconf import ServiceBrowser, Zeroconf
+    except ImportError:
+        return []
+    found = {}
+
+    class Listener:
+        def add_service(self, zc, kind, name):
+            info = zc.get_service_info(kind, name, timeout=1500)
+            if not info or not info.parsed_addresses():
+                return
+            props = {k.decode(): (v or b"").decode(errors="replace") for k, v in info.properties.items()}
+            address = next((a for a in info.parsed_addresses() if ":" not in a), info.parsed_addresses()[0])
+            host = f"[{address}]" if ":" in address else address
+            found[props.get("id") or name] = {"name": props.get("name") or name.split(".")[0],
+                                              "house": props.get("house", ""), "url": f"http://{host}:{info.port}"}
+
+        def update_service(self, *args):
+            pass
+
+        def remove_service(self, *args):
+            pass
+
+    try:
+        zc = Zeroconf()
+    except OSError:
+        log.exception("Could not search the network for hubs")
+        return []
+    try:
+        ServiceBrowser(zc, SERVICE_TYPE, Listener())
+        time.sleep(wait)
+    finally:
+        zc.close()
+    return sorted(found.values(), key=lambda hub: hub["name"].lower())
 
 
 def writable_backup_place(value, inventory):
@@ -363,6 +458,15 @@ def start_django(data_dir, token):
     return app
 
 
+def desktop_user_agent():
+    """A normal browser user agent plus YourInventoryDesktop, so a hub this computer joins keeps it signed in."""
+    from inventory_hub import VERSION
+    system = "Windows NT 10.0; Win64; x64" if IS_WINDOWS else "Macintosh; Intel Mac OS X 10_15_7" if IS_MAC else "X11; Linux x86_64"
+    engine = "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" if IS_MAC else \
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+    return f"Mozilla/5.0 ({system}) {engine} YourInventoryDesktop/{VERSION}"
+
+
 def window_title(data_dir):
     from catalog import branding
     return branding.load(data_dir)["app_name"] if data_dir else PRODUCT
@@ -418,6 +522,8 @@ class DesktopHub:
         self.config = background.read_json(self.config_file)
         folder_value = self.config.get("data_dir")
         self.data_dir = folder_value if isinstance(folder_value, str) else None
+        remote = self.config.get("remote_hub")
+        self.remote_hub = remote if isinstance(remote, dict) and isinstance(remote.get("url"), str) else None
         self.hidden = hidden
         self.browser = browser
         self.token = secrets.token_urlsafe(32)
@@ -456,9 +562,18 @@ class DesktopHub:
                 self.setup.done.wait()
                 if self.stopping.is_set():
                     return
-                self.data_dir = str(self.setup.result)
-                self.save_config(data_dir=self.data_dir)
+                if self.setup.remote:
+                    self.remote_hub = self.setup.remote
+                    self.save_config(remote_hub=self.remote_hub)
+                else:
+                    self.data_dir = str(self.setup.result)
+                    self.save_config(data_dir=self.data_dir)
             if self.stopping.is_set():
+                return
+            if self.remote_hub:
+                # Join mode: no hub here; the window opens the household's hub on the NAS or other computer.
+                self.enter = self.remote_hub["url"] + "/"
+                self.commands.put("ready")
                 return
             self.listener.app = start_django(self.data_dir, self.token)
             self.commands.put("ready")
@@ -518,8 +633,12 @@ class DesktopHub:
             starts_at_login = self.login.enabled() if self.login else False
         except OSError:
             starts_at_login = False
-        yield "Open Home Inventory", "show", True, None
+        yield f"Open {PRODUCT}", "show", True, None
         yield "Phones and devices", "devices", self.ready, None
+        if self.remote_hub:
+            yield "Start when the computer starts", "login", self.ready and self.login is not None, starts_at_login
+            yield f"Quit {PRODUCT}", "quit", True, None
+            return
         yield f"Away from home: {connected[status()]}", "remote", self.ready, None
         yield "Start when the computer starts", "login", self.ready and self.login is not None, starts_at_login
         yield "Keep this computer awake", "awake", self.ready, self.config.get("keep_awake", False)
@@ -549,7 +668,7 @@ class DesktopHub:
             open_in_browser(self.enter if self.ready else self.setup.url)
             return
         if route and self.ready:
-            self.window.load_url(self.url + route)
+            self.window.load_url((self.remote_hub["url"] if self.remote_hub else self.url) + route)
         if IS_MAC:
             tray.mac_visibility(True)
         if self.window.events.minimized.is_set():
@@ -567,7 +686,7 @@ class DesktopHub:
                 self.setup.close()  # the accepted finish request can deliver its reply after the listener closes
                 self.setup = None
             if self.window:
-                self.window.set_title(window_title(self.data_dir))
+                self.window.set_title(self.remote_hub["name"] if self.remote_hub else window_title(self.data_dir))
                 if not had_setup:
                     self.window.load_url(self.enter)
                 log.info("Desktop window is ready")
@@ -585,7 +704,7 @@ class DesktopHub:
                 self.show_window()
         elif command in ("devices", "remote"):
             self.show_window(f"/settings/{command}/")
-        elif command == "folder":
+        elif command == "folder" and self.data_dir:
             from inventory_hub.server import open_folder
             open_folder(self.data_dir)
         elif command == "login" and self.login:
@@ -654,7 +773,7 @@ class DesktopHub:
     def run(self):
         self.quitting = False
         if self.browser:
-            if not self.data_dir:
+            if not self.data_dir and not self.remote_hub:
                 self.setup = Setup(choose_folder=tk_choose_folder)
                 open_in_browser(self.setup.url)
             self.start_boot()
@@ -669,12 +788,12 @@ class DesktopHub:
             result = self.window.create_file_dialog(webview.FileDialog.FOLDER, directory=current)
             return result[0] if result else None
 
-        if not self.data_dir:
+        if not self.data_dir and not self.remote_hub:
             self.setup = Setup(choose_folder=choose_folder)
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         self.window = webview.create_window(
-            f"Set up {PRODUCT}" if self.setup else window_title(self.data_dir),
+            f"Set up {PRODUCT}" if self.setup else self.remote_hub["name"] if self.remote_hub else window_title(self.data_dir),
             url=self.setup.url if self.setup else None, html=None if self.setup else SPLASH,
             width=1280, height=860, min_size=(420, 600), text_select=True, hidden=self.hidden,
         )
@@ -692,7 +811,8 @@ class DesktopHub:
         worker = threading.Thread(target=self.run_commands, name="desktop-commands", daemon=True)
         worker.start()
         try:
-            webview.start(private_mode=False, storage_path=str(self.folder / "webview"))
+            # The hub pairs a computer that joins it (like a phone), so it stays signed in.
+            webview.start(private_mode=False, storage_path=str(self.folder / "webview"), user_agent=desktop_user_agent())
         finally:
             self.stopping.set()
             self.commands.put("stop")

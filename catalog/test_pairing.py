@@ -117,3 +117,10 @@ class Unpairing(PairingTestCase):
                 break
             self.member.set_password(PASSWORD)
             self.member.save()
+
+
+class JoinedComputer(PairingTestCase):
+    def test_desktop_app_joined_to_this_hub_is_paired_on_sign_in(self):
+        computer = self.client_class(HTTP_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131 YourInventoryDesktop/1.2.0")
+        computer.post("/login/", {"username": "sam", "password": PASSWORD})
+        self.assertEqual(PairedDevice.objects.get().name, "Windows computer")

@@ -66,6 +66,8 @@ def device_name(request, given=""):
     if name:
         return name
     agent = request.headers.get("User-Agent", "")
+    if "YourInventoryDesktop" in agent:
+        return "Windows computer" if "Windows" in agent else "Mac" if "Macintosh" in agent else "Computer"
     for word in ("iPad", "iPhone", "Android"):
         if word in agent:
             return "Android phone" if word == "Android" else word
