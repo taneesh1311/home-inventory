@@ -73,7 +73,7 @@ async function connect(address, remote = '') {
     remember(found.url, found.info, url.startsWith('http://') ? url : '');
     location.href = found.url + '/';
   } else {
-    status('Couldn\'t reach Home Inventory at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
+    status('Couldn\'t reach a hub at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
   }
 }
 
@@ -85,7 +85,7 @@ function hubButton(hub, subtitle) {
   const mark = hub.logo ? Object.assign(document.createElement('img'), { src: hub.logo, alt: '' }) : Object.assign(document.createElement('i'), { className: 'dot' });
   mark.onerror = () => mark.replaceWith(Object.assign(document.createElement('i'), { className: 'dot' }));
   const text = document.createElement('span');
-  text.append(Object.assign(document.createElement('strong'), { textContent: hub.name || 'Home Inventory' }),
+  text.append(Object.assign(document.createElement('strong'), { textContent: hub.name || 'Home' }),
               Object.assign(document.createElement('small'), { textContent: subtitle }));
   button.append(mark, text);
   button.addEventListener('click', () => connect(hub.url, hub.remote));
@@ -139,7 +139,14 @@ function discover() {
     const txt = service.txtRecord || {};
     if (!address || !txt.id) return;
     const url = `http://${address}:${service.port}`;
-    found.set(txt.id, { id: txt.id, url, name: txt.name, house: txt.house });
+    if (!found.has(txt.id)) {
+      // Ask the hub for its logo and colour so the list shows the household's own mark.
+      hubInfo(url).then(info => {
+        const hub = found.get(txt.id);
+        if (hub && info.id === txt.id) { Object.assign(hub, { accent: info.accent, logo: info.logo ? url + info.logo : '' }); drawFound(); }
+      }).catch(() => {});
+    }
+    found.set(txt.id, { ...found.get(txt.id), id: txt.id, url, name: txt.name, house: txt.house });
     // A saved hub whose address changed (new router lease): follow it.
     const hubs = saved();
     const match = hubs.find(h => h.id === txt.id);
@@ -180,7 +187,7 @@ async function cloudSignIn(email, password) {
     const call = async (path, options) => {
       const response = await fetch(CLOUD + path, { ...options, cache: 'no-store' });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || 'Home Inventory Cloud answered ' + response.status);
+      if (!response.ok) throw new Error(body.error || 'YourInventory Cloud answered ' + response.status);
       return body;
     };
     const { token } = await call('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -214,6 +221,17 @@ if (CLOUD) {
 }
 drawSaved();
 discover();
+
+// Saved homes: pick up any change of name, logo or colour made on the hub since this phone last opened it.
+for (const hub of saved()) {
+  reach([hub.url, hub.remote], 3000).then(found => {
+    if (!found || found.info.id !== hub.id) return;
+    const { info, url } = found;
+    store(saved().map(h => h.id !== hub.id ? h : { ...h, name: info.name, house: info.house, accent: info.accent,
+                                                   logo: info.logo ? url + info.logo : '' }));
+    drawSaved();
+  });
+}
 
 // Reopen the last home straight away, unless the person came back here on purpose ("Switch home").
 (async () => {

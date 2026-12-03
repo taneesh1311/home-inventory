@@ -511,6 +511,20 @@ def brand_file(request, name):
     return response
 
 
+def brand_mark(request):
+    """The household's mark when no logo is uploaded: the default symbol in their accent colour, as the
+    page header shows it. The phone app lists homes with it (a fixed PNG would always be the default green)."""
+    accent = branding.palette(branding.load(settings.DATA)["accent"])[0]["--accent"]
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">'
+           f'<rect width="96" height="96" rx="22" fill="{accent}"/>'
+           '<g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" transform="translate(16 16) scale(.667)">'
+           '<path stroke-width="7" d="M32 8H20A12 12 0 0 0 8 20V32 M64 8H76A12 12 0 0 1 88 20V32 M88 64V76A12 12 0 0 1 76 88H64 M32 88H20A12 12 0 0 1 8 76V64"/>'
+           '<path stroke-width="10" d="M31 31L48 49L65 31 M48 49V69"/></g></svg>')
+    response = HttpResponse(svg, content_type="image/svg+xml")
+    response["Cache-Control"] = "public, max-age=31536000, immutable" if request.GET.get("v") else "no-cache"
+    return response
+
+
 def manifest(request):
     """The install manifest, named and iconned for this household."""
     brand = branding.load(settings.DATA)
@@ -618,7 +632,7 @@ def hub_info(request):
     response = HttpResponse(json.dumps({
         "app": "home-inventory", "version": VERSION, "id": read_hub(settings.DATA)["id"],
         "name": brand["app_name"], "house": brand["house"], "accent": brand["accent"],
-        "logo": f"/brand/icon-192.png?v={version}" if version else "/static/catalog/brand/app-192.png",
+        "logo": f"/brand/icon-192.png?v={version}" if version else f"/brand/mark.svg?v={brand['accent'].lstrip('#')}",
         "onboarded": not needs_onboarding(),
         "remote": _remote_url(),
     }), content_type="application/json")
@@ -627,11 +641,13 @@ def hub_info(request):
 
 @admin_only
 def devices(request):
-    """Windows app: let phones and other computers on the home network use this inventory."""
+    """Let phones and other computers on the home network use this inventory. In the Windows app this
+    turns network access on and off; an always-on hub (NAS, Docker, Mac) is always on the network, so
+    the page just shows how to connect, with the QR code for the phone app."""
     from inventory_hub import runtime
     from inventory_hub.server import read_hub
     if not settings.INVENTORY_DESKTOP:
-        raise Http404
+        return _hub_devices(request)
     hub = read_hub(settings.DATA)
     owner = request.user
     form = NewPasswordForm(request.POST or None, user=owner)
@@ -672,6 +688,32 @@ def devices(request):
     return page(request, "devices", title="Phones and devices", on=bool(hub.get("lan")), addresses=addresses,
                 qr=qr, remote=_remote_url(), needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username)
 
+
+
+def _hub_devices(request):
+    """Devices page for an always-on hub: the address this browser is using (that's the one that works
+    on this network; inside Docker the hub can't see the NAS's own address), then the hub's own."""
+    import base64, io as _io, ipaddress, qrcode
+    from inventory_hub import runtime
+    from inventory_hub.server import read_hub
+    hub = read_hub(settings.DATA)
+    addresses = []
+    host = request.get_host().rsplit(":", 1)[0].strip("[]")
+    try:
+        local = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        local = host == "localhost"
+    if not local and not request.is_secure():
+        addresses.append(f"http://{request.get_host()}")
+    addresses += [url for url in runtime.lan_urls() if url not in addresses]
+    qr = ""
+    if addresses:
+        stream = _io.BytesIO()
+        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}), box_size=6,
+                    border=2).save(stream, format="PNG")
+        qr = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+    return page(request, "devices", title="Phones and devices", on=True, always_on=True, addresses=addresses,
+                qr=qr, remote=_remote_url(), needs_password=False, form=None, error="", username=request.user.username)
 
 
 # ---------- Help ----------
