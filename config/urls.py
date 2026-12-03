@@ -1,9 +1,8 @@
 from django.urls import path,re_path
-from django.contrib.auth.views import LogoutView
 from django.views.generic import TemplateView
 from catalog import views as v
 urlpatterns=[
- path("",v.inventory,name="home"),path("dashboard/",v.today,name="today"),path("login/",v.OwnerLogin.as_view(template_name="catalog/login.html"),name="login"),path("logout/",LogoutView.as_view(),name="logout"),
+ path("",v.inventory,name="home"),path("dashboard/",v.today,name="today"),path("login/",v.OwnerLogin.as_view(template_name="catalog/login.html"),name="login"),path("logout/",v.SignOut.as_view(),name="logout"),path("pair/",v.pair_phone,name="pair"),
  path("inventory/",v.inventory,name="inventory"),path("groups/delete/",v.delete_group,name="delete_group"),path("items/new/",v.edit_item,name="new"),path("items/<str:code>/",v.detail,name="item"),path("items/<str:code>/edit/",v.edit_item,name="edit"),path("items/<str:code>/label.png",v.label,name="label"),path("items/<str:code>/label.svg",v.label,{"kind":"svg"},name="label_svg"),path("items/<str:code>/label.pdf",v.label,{"kind":"pdf"},name="label_pdf"),path("items/<str:code>/qr.png",v.label,{"kind":"qr"},name="label_qr"),path("items/<str:code>/calendar/<str:kind>/",v.calendar,name="calendar"),path("items/<str:code>/actions/<str:op>/",v.action,name="action"),
  path("scan/",v.scan,name="scan"),path("documents/",v.documents,name="documents"),path("documents/new/",v.upload,name="upload"),path("documents/<int:pk>/",v.document,name="doc"),path("documents/<int:pk>/files/<str:n>/",v.file,name="file"),
  path("onboarding/",v.onboarding,name="onboarding"),path("api/hub/info",v.hub_info,name="hub_info"),path("settings/devices/",v.devices,name="devices"),path("settings/remote/",v.remote_access,name="remote_access"),

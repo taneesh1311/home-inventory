@@ -31,8 +31,10 @@
     <details>
       <summary>Type an address instead</summary>
       <form id="manual">
-        <label for="address">Address shown on the hub's Devices page</label>
+        <label for="address">Address shown on the hub's Phones and devices page</label>
         <input id="address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.50:8381">
+        <label for="pair-code">Pairing code (optional, from Phones and devices)</label>
+        <input id="pair-code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="K7F3-Q9X2" maxlength="9">
         <button type="submit">Connect</button>
       </form>
     </details>

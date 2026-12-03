@@ -6,7 +6,7 @@ from datetime import timedelta
 from functools import wraps
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib.auth import get_user_model, login
 from django.utils.crypto import constant_time_compare
 from django.contrib.auth.decorators import login_required
@@ -28,13 +28,66 @@ from .intake import store_uploads,IntakeError
 from . import audit, branding
 from .labels import render_label, render_label_pdf, render_label_svg, render_plain_qr, label_art
 
+def in_phone_app(request):
+    """The YourInventory phone app adds HomeInventoryApp to its browser's user agent."""
+    return "HomeInventoryApp" in request.headers.get("User-Agent", "")
+
+
 class OwnerLogin(LoginView):
     form_class = SignInForm
 
     def form_valid(self, form):
+        from . import pairing
         response = super().form_valid(form)
+        if in_phone_app(self.request):
+            # Signing in inside the phone app pairs the phone, so it stays signed in.
+            device = pairing.pair(self.request, response, form.get_user())
+            audit.record(self.request, "Paired a phone", target_type="device", label=device.name)
+            return response
         self.request.session.set_expiry(None if self.request.is_secure() and self.request.POST.get("remember") else 0)
         return response
+
+
+class SignOut(LogoutView):
+    """Sign out. On a paired phone this also unpairs it, so it doesn't sign itself back in."""
+
+    def post(self, request, *args, **kwargs):
+        from . import pairing
+        device = pairing.device_for(request)
+        response = super().post(request, *args, **kwargs)
+        pairing.forget(request, response)
+        if device:
+            audit.record(None, "Signed out on a phone", user=device.user, target_type="device", label=device.name)
+        return response
+
+
+def pair_phone(request):
+    """/pair/?code=K7F3-Q9X2&device=Taneesh%27s%20iPhone: the phone app opens this after scanning a pairing
+    QR code. A good code signs this phone in as its person for good; it can only be used once."""
+    from . import pairing
+    code = request.GET.get("code") or request.POST.get("code") or ""
+    user = pairing.redeem(code)
+    if user is None:
+        response = render(request, "catalog/login.html", {
+            "form": SignInForm(request), "title": "Sign in", "next": "/",
+            "pair_error": "That pairing code has expired or was already used. Make a new one on the Phones and devices page, or sign in below."})
+        response.status_code = 400
+        return response
+    response = redirect("home")
+    device = pairing.pair(request, response, user, request.GET.get("device") or request.POST.get("device") or "")
+    audit.record(request, "Paired a phone", target_type="device", label=device.name)
+    return response
+
+
+def _pairing_qr(request, user):
+    """A one-time code for `user`'s phone, and a QR code holding it with this hub's addresses."""
+    from . import pairing
+    from inventory_hub.server import read_hub
+    code, expires = pairing.new_code(user, made_by=request.user)
+    addresses = _connect_addresses(request)
+    payload = {"hub": addresses[0] if addresses else f"{request.scheme}://{request.get_host()}",
+               "id": read_hub(settings.DATA)["id"], "remote": _remote_url(), "pair": code}
+    return {"code": code, "expires": expires, "qr": _qr_image(payload), "for": user}
 
 
 def page(request,template,**data):
@@ -437,6 +490,7 @@ def person(request, pk):
     myself = target == request.user
     role_locked = myself or target.is_superuser
     password_form = NewPasswordForm(user=target)
+    pairing_qr = None
     if request.method == "POST":
         op = request.POST.get("op")
         if op == "details":
@@ -462,17 +516,35 @@ def person(request, pk):
                 if myself:
                     from django.contrib.auth import update_session_auth_hash
                     update_session_auth_hash(request, target)
+                if not myself:
+                    from .pairing import revoke_all
+                    revoke_all(target)
                 record(request, "Set password", target=target)
                 messages.success(request, f"Password set for {target.get_full_name() or target.username}." + ("" if myself else " They are signed out everywhere until they use it."))
                 return redirect("person", pk=target.pk)
         if op in ("disable", "enable") and not myself and not target.is_superuser:
             target.is_active = op == "enable"
             target.save(update_fields=["is_active"])
+            if not target.is_active:
+                from .pairing import revoke_all
+                revoke_all(target)
             record(request, "Turned sign-in " + ("on" if target.is_active else "off"), target=target)
             messages.success(request, f"{target.get_full_name() or target.username} can {'now' if target.is_active else 'no longer'} sign in.")
             return redirect("person", pk=target.pk)
+        if op == "pair" and target.is_active:
+            pairing_qr = _pairing_qr(request, target)
+            record(request, "Made a phone pairing code", target=target)
+        if op == "unpair":
+            from .models import PairedDevice
+            device = PairedDevice.objects.filter(user=target, pk=request.POST.get("device"), revoked__isnull=True).first()
+            if device:
+                device.revoked = timezone.now()
+                device.save(update_fields=["revoked"])
+                record(request, "Removed a phone", target=target, changes={"Phone": [device.name, ""]})
+                messages.success(request, f"{device.name} is signed out.")
+            return redirect("person", pk=target.pk)
     from .models import Activity
-    return page(request, "person", title=target.get_full_name() or target.username, action_label="All people", action_url="/people/", action_icon="user", **describe_person(target),
+    return page(request, "person", title=target.get_full_name() or target.username, pairing=pairing_qr, devices=_devices_of(target), action_label="All people", action_url="/people/", action_icon="user", **describe_person(target),
                 myself=myself, role_locked=role_locked, password_form=password_form,
                 recent=Activity.objects.filter(user=target)[:15])
 
@@ -652,7 +724,12 @@ def devices(request):
     owner = request.user
     form = NewPasswordForm(request.POST or None, user=owner)
     error = ""
-    if request.method == "POST" and not is_loopback(request):
+    pairing_qr = None
+    if request.method == "POST" and request.POST.get("op") == "pair":
+        form = NewPasswordForm(user=owner)
+        if hub.get("lan"):
+            pairing_qr = _pairing_qr(request, owner)
+    elif request.method == "POST" and not is_loopback(request):
         error = "Turn phone access on or off from the app on this computer."
     elif request.method == "POST":
         op = request.POST.get("op")
@@ -678,25 +755,21 @@ def devices(request):
             return redirect("devices")
     hub = read_hub(settings.DATA)
     addresses = runtime.lan_urls() if hub.get("lan") else []
-    qr = ""
-    if addresses:
-        import base64, io as _io, qrcode
-        stream = _io.BytesIO()
-        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}), box_size=6,
-                    border=2).save(stream, format="PNG")
-        qr = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+    qr = _qr_image({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}) if addresses else ""
     return page(request, "devices", title="Phones and devices", on=bool(hub.get("lan")), addresses=addresses,
-                qr=qr, remote=_remote_url(), needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username)
+                qr=qr, remote=_remote_url(), needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username,
+                pairing=pairing_qr, my_devices=_devices_of(owner))
 
 
 
-def _hub_devices(request):
-    """Devices page for an always-on hub: the address this browser is using (that's the one that works
-    on this network; inside Docker the hub can't see the NAS's own address), then the hub's own."""
-    import base64, io as _io, ipaddress, qrcode
+def _connect_addresses(request):
+    """Addresses a phone on this network can use. On an always-on hub, the address this browser is using
+    comes first (inside Docker the hub can't see the NAS's own address); then the hub's own."""
+    import ipaddress
     from inventory_hub import runtime
     from inventory_hub.server import read_hub
-    hub = read_hub(settings.DATA)
+    if settings.INVENTORY_DESKTOP:
+        return runtime.lan_urls() if read_hub(settings.DATA).get("lan") else []
     addresses = []
     host = request.get_host().rsplit(":", 1)[0].strip("[]")
     try:
@@ -705,15 +778,31 @@ def _hub_devices(request):
         local = host == "localhost"
     if not local and not request.is_secure():
         addresses.append(f"http://{request.get_host()}")
-    addresses += [url for url in runtime.lan_urls() if url not in addresses]
-    qr = ""
-    if addresses:
-        stream = _io.BytesIO()
-        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}), box_size=6,
-                    border=2).save(stream, format="PNG")
-        qr = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+    return addresses + [url for url in runtime.lan_urls() if url not in addresses]
+
+
+def _qr_image(payload):
+    import base64, io as _io, qrcode
+    stream = _io.BytesIO()
+    qrcode.make(json.dumps(payload), box_size=6, border=2).save(stream, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+
+
+def _hub_devices(request):
+    """Devices page for an always-on hub (NAS, Docker, Mac): always on the network, so it shows how to connect."""
+    from inventory_hub.server import read_hub
+    hub = read_hub(settings.DATA)
+    addresses = _connect_addresses(request)
+    qr = _qr_image({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}) if addresses else ""
+    pairing_qr = _pairing_qr(request, request.user) if request.method == "POST" and request.POST.get("op") == "pair" else None
     return page(request, "devices", title="Phones and devices", on=True, always_on=True, addresses=addresses,
-                qr=qr, remote=_remote_url(), needs_password=False, form=None, error="", username=request.user.username)
+                qr=qr, remote=_remote_url(), needs_password=False, form=None, error="", username=request.user.username,
+                pairing=pairing_qr, my_devices=_devices_of(request.user))
+
+
+def _devices_of(user):
+    from .models import PairedDevice
+    return PairedDevice.objects.filter(user=user, revoked__isnull=True)
 
 
 # ---------- Help ----------

@@ -5,7 +5,8 @@
   {% if desktop and loopback %}<h1>Open the app to continue</h1>
   <p>Close this window and open {{ brand.app_name }} again from the Start menu or the desktop shortcut.</p>
   {% else %}<h1>Sign in</h1>
-  <form class="fields" method="post">{% csrf_token %}
+  {% if pair_error %}<p class="notice is-error" role="alert">{{ pair_error }}</p>{% endif %}
+  <form class="fields" method="post" action="/login/">{% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form %}{% include 'catalog/parts/field.html' %}{% endfor %}
     <input type="hidden" name="next" value="{{ next }}">

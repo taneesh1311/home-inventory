@@ -1059,3 +1059,8 @@ label.check{display:flex;gap:8px;align-items:center;margin-top:8px}
   .house-bar .bar-menu .icon-btn:hover,.house-bar .bar-menu .theme-toggle:hover{background:var(--hover)!important}
   .house-bar .bar-menu .theme-toggle>span{grid-area:auto}
 }
+/* Phones paired with this hub */
+.devices-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.devices-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.devices-list small{display:block;color:var(--muted)}
+.pair-code{letter-spacing:.08em;font-size:1.1em}

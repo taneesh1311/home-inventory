@@ -27,6 +27,8 @@
     </form>
   </details>
 
+  {% if person.is_active %}{% include 'catalog/parts/pairing.html' with who=person phones=devices %}{% endif %}
+
   {% if not myself and role != 'superadmin' %}
   <details class="sheet-section">
     <summary>Sign-in access</summary>
