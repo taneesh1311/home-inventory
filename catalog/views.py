@@ -49,6 +49,11 @@ class OwnerLogin(LoginView):
             # Signing in inside the phone or desktop app pairs that device, so it stays signed in.
             device = pairing.pair(self.request, response, form.get_user())
             audit.record(self.request, "Paired a device", target_type="device", label=device.name)
+            if in_phone_app(self.request):
+                handover = pairing.hand_to_app(self.request, device, self.request.build_absolute_uri(response.url))
+                for morsel in response.cookies.values():  # keep the session and device cookies
+                    handover.cookies[morsel.key] = morsel
+                return handover
             return response
         self.request.session.set_expiry(None if self.request.is_secure() and self.request.POST.get("remember") else 0)
         return response
@@ -82,6 +87,61 @@ def pair_phone(request):
     response = redirect("home")
     device = pairing.pair(request, response, user, request.GET.get("device") or request.POST.get("device") or "")
     audit.record(request, "Paired a phone", target_type="device", label=device.name)
+    if in_phone_app(request):
+        handover = pairing.hand_to_app(request, device, request.build_absolute_uri("/"))
+        for morsel in response.cookies.values():
+            handover.cookies[morsel.key] = morsel
+        return handover
+    return response
+
+
+@login_required
+def app_key(request):
+    """The phone app opens /pair/key/ when it has no key for this hub's saved copy yet (a phone paired
+    before saved copies existed). A paired phone gets one; anything else just goes home."""
+    from . import pairing
+    device = pairing.device_for(request)
+    if not in_phone_app(request) or device is None or device.user != request.user:
+        return redirect("home")
+    return pairing.hand_to_app(request, device, request.build_absolute_uri("/"))
+
+
+APP_ORIGINS = ("capacitor://localhost", "https://localhost", "http://localhost", "ionic://localhost")
+
+
+def snapshot(request):
+    """The phone app's saved copy: every item as plain data, for when the hub is asleep or out of reach.
+    Read with the app's own key (Authorization: Bearer), which only paired phones have."""
+    from . import pairing
+    from inventory_hub.server import read_hub
+    origin = request.headers.get("Origin", "")
+    cors = {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization",
+            "Access-Control-Allow-Methods": "GET", "Vary": "Origin"} if origin in APP_ORIGINS else {}
+    if request.method == "OPTIONS":
+        response = HttpResponse(status=204)
+    else:
+        device = pairing.device_for_key(request)
+        if device is None:
+            response = HttpResponse(json.dumps({"error": "Pair this phone again."}), status=401,
+                                    content_type="application/json")
+        else:
+            brand = branding.load(settings.DATA)
+            items = (Item.objects.filter(archived=False).select_related("location").prefetch_related("groups")
+                     .order_by("name"))
+            response = HttpResponse(json.dumps({
+                "id": read_hub(settings.DATA)["id"], "name": brand["app_name"], "house": brand["house"],
+                "accent": brand["accent"], "generated": timezone.now().isoformat(), "for": device.user.get_full_name() or device.user.username,
+                "items": [{
+                    "code": it.code, "name": it.name, "location": it.location.path if it.location else "",
+                    "groups": [g.name for g in it.groups.all()], "status": it.status, "category": it.category,
+                    "manufacturer": it.manufacturer, "model": it.model, "serial": it.serial, "notes": it.notes,
+                    "warranty_end": it.warranty_end.isoformat() if it.warranty_end else "",
+                    "service_due": it.service_due.isoformat() if it.service_due else "",
+                } for it in items],
+            }), content_type="application/json")
+            response["Cache-Control"] = "no-store"
+    for key, value in cors.items():
+        response[key] = value
     return response
 
 
@@ -712,6 +772,7 @@ def hub_info(request):
         "name": brand["app_name"], "house": brand["house"], "accent": brand["accent"],
         "logo": f"/brand/icon-192.png?v={version}" if version else f"/brand/mark.svg?v={brand['accent'].lstrip('#')}",
         "onboarded": not needs_onboarding(),
+        "saved_copy": 1,  # /api/snapshot and /pair/key/ exist (phone app: keep a copy for when the hub is away)
         "remote": _remote_url(),
     }), content_type="application/json")
     return response

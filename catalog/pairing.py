@@ -139,3 +139,39 @@ class DeviceSignIn:
         elif COOKIE in request.COOKIES and COOKIE not in getattr(response, "cookies", {}):
             response.delete_cookie(COOKIE, samesite="Lax")  # removed or expired: stop sending it
         return response
+
+
+def new_api_key(device):
+    """A key the phone app keeps in its own storage, for reading the saved copy (/api/snapshot)."""
+    key = secrets.token_urlsafe(32)
+    type(device).objects.filter(pk=device.pk).update(api_key_hash=_hash(key))
+    return key
+
+
+def device_for_key(request):
+    """The paired device behind an `Authorization: Bearer <key>` header, if it's still valid."""
+    from .models import PairedDevice
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer ") or len(header) < 20:
+        return None
+    return (PairedDevice.objects.select_related("user")
+            .filter(api_key_hash=_hash(header[7:].strip()), revoked__isnull=True, user__is_active=True).first())
+
+
+def hand_to_app(request, device, next_url):
+    """After pairing in the phone app: give the app its key, then carry on to `next_url` on this hub.
+    The app's start page lives inside the app (capacitor://localhost on iPhone, https://localhost on
+    Android), so this is a page that moves there; Django won't redirect to a non-web scheme."""
+    import json
+    from urllib.parse import urlencode
+    from django.http import HttpResponse
+    from inventory_hub.server import read_hub
+    base = "https://localhost/" if "Android" in request.headers.get("User-Agent", "") else "capacitor://localhost/"
+    target = base + "?" + urlencode({"switch": 1, "linked": read_hub(settings.DATA)["id"],
+                                     "key": new_api_key(device), "next": next_url})
+    page = HttpResponse(
+        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>Signed in</title><script>location.replace({json.dumps(target)})</script>'
+        '<p style="font:16px system-ui;padding:24px">Signed in. Opening your home…</p>')
+    page["Cache-Control"] = "no-store"
+    return page
