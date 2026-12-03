@@ -12,6 +12,10 @@
     <input type="hidden" name="next" value="{{ next }}">
     <label><input type="checkbox" name="remember" checked> Keep me signed in</label>
     <button>Sign in</button>
-  </form>{% endif %}
+  </form>
+  <details class="forgot"><summary>Forgot your password?</summary>
+    <p>Ask an admin in your home to set a new one on your page under People.</p>
+    <p>The owner can always get in on the hub computer itself: open {{ brand.app_name }} there and change the password on your page under People. On a NAS, run <span class="code">python manage.py changepassword &lt;username&gt;</span> inside the container.</p>
+  </details>{% endif %}
 </section>
 {% endblock %}
