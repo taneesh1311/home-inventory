@@ -10,7 +10,7 @@
       <ol class="devices-steps">
         <li>Install the <strong>YourInventory</strong> app on your phone.</li>
         <li>On the same Wi-Fi as {% if always_on %}this hub{% else %}this computer{% endif %}, open it: it finds <strong>{{ brand.app_name }}</strong> by itself. If it doesn't, scan this code.</li>
-        <li>Sign in as <strong class="code">{{ username }}</strong> with your password. Add family members on the People page.</li>
+        <li>Sign in once as <strong class="code">{{ username }}</strong>, or use a pairing code below. Set up family members' phones from their page under People.</li>
       </ol>
     </div>
     <p class="meta">{% if always_on %}Addresses for a web browser:{% else %}Keep this computer switched on with {{ brand.app_name }} open. Addresses for a web browser:{% endif %}</p>
@@ -18,6 +18,7 @@
     {% if remote %}<p class="meta">From anywhere: <a class="code" href="{{ remote }}">{{ remote }}</a></p>{% else %}<p class="meta">To use it away from home too, turn on <a href="/settings/remote/">Away from home</a>.</p>{% endif %}
     {% if loopback and not always_on %}<form method="post">{% csrf_token %}<button class="btn secondary" name="op" value="off">Stop phones connecting</button></form>{% endif %}
   </section>
+  {% include 'catalog/parts/pairing.html' with phones=my_devices %}
   {% else %}
   <form method="post" class="panel stack" aria-labelledby="off-title" novalidate>{% csrf_token %}
     <h2 id="off-title">Use your inventory on your phone</h2>

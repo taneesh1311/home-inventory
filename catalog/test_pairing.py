@@ -1,0 +1,119 @@
+import re
+from datetime import timedelta
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+
+from . import pairing
+from .models import PairedDevice, PairingCode
+from .test_hub import PASSWORD, HubTestCase
+
+APP = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 HomeInventoryApp/0.1"
+
+
+class PairingTestCase(HubTestCase):
+    def setUp(self):
+        super().setUp()
+        User = get_user_model()
+        self.owner = User.objects.create_superuser("owner", password=PASSWORD, first_name="Owner")
+        self.member = User.objects.create_user("sam", password=PASSWORD, first_name="Sam")
+
+    def pairing_code(self, person=None):
+        self.client.force_login(self.owner)
+        url = f"/people/{person.pk}/" if person else "/settings/devices/"
+        response = self.client.post(url, {"op": "pair"})
+        self.assertEqual(response.status_code, 200)
+        code = re.search(r'class="code pair-code">([A-Z0-9]{4}-[A-Z0-9]{4})<', response.content.decode()).group(1)
+        self.client.logout()
+        return code
+
+
+class PairWithCode(PairingTestCase):
+    def test_code_pairs_once_and_the_phone_stays_signed_in(self):
+        code = self.pairing_code(self.member)
+        phone = self.client_class(HTTP_USER_AGENT=APP)
+        response = phone.get("/pair/", {"code": code.lower().replace("-", " "), "device": "iPhone"})
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        self.assertIn(pairing.COOKIE, response.cookies)
+        device = PairedDevice.objects.get()
+        self.assertEqual((device.user, device.name), (self.member, "iPhone"))
+        self.assertNotIn(response.cookies[pairing.COOKIE].value, device.token_hash)
+        # The session is lost (app closed, hub restarted): the device cookie signs it straight back in.
+        phone.cookies.pop("sessionid")
+        self.assertEqual(phone.get("/inventory/").status_code, 200)
+        # The same code can't pair a second phone.
+        other = self.client_class(HTTP_USER_AGENT=APP)
+        self.assertEqual(other.get("/pair/", {"code": code}).status_code, 400)
+        self.assertEqual(PairedDevice.objects.count(), 1)
+
+    def test_expired_or_made_up_codes_do_nothing(self):
+        code = self.pairing_code()
+        PairingCode.objects.update(expires=timezone.now() - timedelta(seconds=1))
+        for attempt in (code, "ABCD-EFGH", ""):
+            response = self.client.get("/pair/", {"code": attempt})
+            self.assertContains(response, "expired or was already used", status_code=400)
+        self.assertFalse(PairedDevice.objects.exists())
+
+    def test_devices_page_code_pairs_the_admin_who_made_it(self):
+        code = self.pairing_code()
+        self.client.get("/pair/", {"code": code})
+        self.assertEqual(PairedDevice.objects.get().user, self.owner)
+
+    def test_only_admins_make_codes_for_other_people(self):
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.post(f"/people/{self.owner.pk}/", {"op": "pair"}).status_code, 404)
+        self.assertFalse(PairingCode.objects.exists())
+
+
+class PairBySigningIn(PairingTestCase):
+    def test_signing_in_inside_the_app_pairs_the_phone(self):
+        phone = self.client_class(HTTP_USER_AGENT=APP)
+        response = phone.post("/login/", {"username": "sam", "password": PASSWORD})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(pairing.COOKIE, response.cookies)
+        self.assertEqual(PairedDevice.objects.get().user, self.member)
+
+    def test_signing_in_in_a_browser_does_not(self):
+        self.client.post("/login/", {"username": "sam", "password": PASSWORD})
+        self.assertFalse(PairedDevice.objects.exists())
+
+
+class Unpairing(PairingTestCase):
+    def paired_phone(self, person):
+        phone = self.client_class(HTTP_USER_AGENT=APP)
+        phone.post("/login/", {"username": person.username, "password": PASSWORD})
+        return phone
+
+    def assertSignedOut(self, phone):
+        phone.cookies.pop("sessionid", None)
+        self.assertEqual(phone.get("/inventory/").status_code, 302)
+
+    def test_sign_out_on_the_phone_unpairs_it(self):
+        phone = self.paired_phone(self.member)
+        response = phone.post("/logout/")
+        self.assertEqual(response.cookies[pairing.COOKIE].value, "")
+        self.assertIsNotNone(PairedDevice.objects.get().revoked)
+        self.assertSignedOut(phone)
+
+    def test_admin_removes_a_phone(self):
+        phone = self.paired_phone(self.member)
+        device = PairedDevice.objects.get()
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(f"/people/{self.member.pk}/"), "Phones signed in")
+        self.client.post(f"/people/{self.member.pk}/", {"op": "unpair", "device": device.pk})
+        phone.cookies.pop("sessionid")
+        self.assertSignedOut(phone)
+
+    def test_new_password_or_turning_sign_in_off_signs_phones_out(self):
+        for op in ({"op": "password", "password1": "a much longer secret 77", "password2": "a much longer secret 77"},
+                   {"op": "disable"}):
+            phone = self.paired_phone(self.member)
+            self.client.force_login(self.owner)
+            self.client.post(f"/people/{self.member.pk}/", op)
+            self.assertSignedOut(phone)
+            self.member.refresh_from_db()
+            if not self.member.is_active:
+                break
+            self.member.set_password(PASSWORD)
+            self.member.save()

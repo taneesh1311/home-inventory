@@ -64,14 +64,18 @@ async function reach(urls, timeout) {
   return null;
 }
 
-async function connect(address, remote = '') {
+// "Taneesh's iPhone" isn't available to a web view; the hub shows the kind of phone and when it was paired.
+const DEVICE = /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'iPhone';
+
+async function connect(address, remote = '', pair = '') {
   const url = normalise(address);
   if (!url) { status('That doesn\'t look like an address.', true); return; }
   status('Connecting to ' + url.replace(/^https?:\/\//, '') + '…');
   const found = await reach([url, normalise(remote)], 4000);
   if (found) {
     remember(found.url, found.info, url.startsWith('http://') ? url : '');
-    location.href = found.url + '/';
+    // A pairing code signs this phone in for good, without typing a password.
+    location.href = found.url + (pair ? '/pair/?' + new URLSearchParams({ code: pair, device: DEVICE }) : '/');
   } else {
     status('Couldn\'t reach a hub at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
   }
@@ -171,9 +175,9 @@ async function scan() {
     const { barcodes } = await scanner.scan({ formats: ['QR_CODE'] });
     const value = barcodes && barcodes[0] && barcodes[0].rawValue;
     if (!value) return;
-    let address = value, remote = '';
-    try { const code = JSON.parse(value); address = code.hub || value; remote = code.remote || ''; } catch { /* a plain address */ }
-    connect(address, remote);
+    let address = value, remote = '', pair = '';
+    try { const code = JSON.parse(value); address = code.hub || value; remote = code.remote || ''; pair = code.pair || ''; } catch { /* a plain address */ }
+    connect(address, remote, pair);
   } catch (error) {
     if (!/cancel/i.test(String(error && error.message))) status('Couldn\'t scan: ' + (error && error.message || error), true);
   }
@@ -211,7 +215,7 @@ async function cloudSignIn(email, password) {
 // ---------- start ----------
 
 $('scan').addEventListener('click', scan);
-$('manual').addEventListener('submit', event => { event.preventDefault(); connect($('address').value); });
+$('manual').addEventListener('submit', event => { event.preventDefault(); connect($('address').value, '', $('pair-code').value.trim()); });
 if (CLOUD) {
   $('cloud-section').hidden = false;
   $('cloud').addEventListener('submit', event => {
