@@ -81,3 +81,68 @@ class SetupFolderStep(SimpleTestCase):
                               "backup_copy": str(inventory / "copies")})
             setup.finish({"folder": str(inventory), "house": "Test", "accept_risk": True, "backup_copy": str(usb)})
             self.assertEqual(read_hub(inventory)["backup_copy"], str(usb))
+
+
+class JoinAnExistingHub(SimpleTestCase):
+    def serve(self, info):
+        import json, threading
+        from wsgiref.simple_server import make_server, WSGIRequestHandler
+
+        class Quiet(WSGIRequestHandler):
+            def log_message(self, *args):
+                pass
+
+        def app(environ, respond):
+            if environ["PATH_INFO"] != "/api/hub/info":
+                respond("404 Not Found", [])
+                return [b""]
+            respond("200 OK", [("Content-Type", "application/json")])
+            return [json.dumps(info).encode()]
+        server = make_server("127.0.0.1", 0, app, handler_class=Quiet)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return f"127.0.0.1:{server.server_port}"
+
+    def test_addresses_are_tidied(self):
+        from desktop.launcher import hub_address
+        self.assertEqual(hub_address("192.168.1.50"), "http://192.168.1.50:8381")
+        self.assertEqual(hub_address("http://nas.local:8000/inventory/"), "http://nas.local:8000")
+        self.assertEqual(hub_address("https://home.example"), "https://home.example")
+        with self.assertRaisesRegex(ValueError, "Type the hub"):
+            hub_address("  ")
+
+    def test_join_remembers_a_real_hub_only(self):
+        from desktop.launcher import Setup
+        good = self.serve({"app": "home-inventory", "id": "abc", "name": "Smith Inventory", "onboarded": True})
+        other = self.serve({"app": "something-else"})
+        fresh = self.serve({"app": "home-inventory", "id": "new", "name": "x", "onboarded": False})
+        setup = Setup(lambda _: None)
+        self.addCleanup(setup.close)
+        with self.assertRaisesRegex(ValueError, "not a YourInventory hub"):
+            setup.join({"address": other})
+        with self.assertRaisesRegex(ValueError, "isn't set up yet"):
+            setup.join({"address": fresh})
+        with self.assertRaisesRegex(ValueError, "Couldn't reach"):
+            setup.join({"address": "127.0.0.1:9"})
+        self.assertFalse(setup.done.is_set())
+        setup.join({"address": good})
+        self.assertTrue(setup.done.is_set())
+        self.assertEqual(setup.remote, {"url": f"http://{good}", "name": "Smith Inventory", "id": "abc"})
+        self.assertIsNone(setup.result)
+
+    def test_joined_computer_opens_the_remote_hub_without_starting_one(self):
+        from desktop import launcher
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(launcher, "start_django") as start:
+            folder = Path(directory)
+            first = launcher.DesktopHub(folder, hidden=False, browser=True)
+            first.save_config(remote_hub={"url": "http://192.168.1.50:8381", "name": "Smith Inventory", "id": "abc"})
+            hub = launcher.DesktopHub(folder, hidden=False, browser=True)
+            hub.boot()
+            self.assertEqual(hub.commands.get_nowait(), "ready")
+            self.assertEqual(hub.enter, "http://192.168.1.50:8381/")
+            start.assert_not_called()
+            hub.ready = True
+            commands = [entry[1] for entry in hub.entries()]
+            self.assertNotIn("folder", commands)
+            self.assertNotIn("awake", commands)
+            self.assertIn("devices", commands)

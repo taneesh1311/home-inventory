@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set up Home Inventory</title>
+<title>Set up YourInventory</title>
 <link rel="stylesheet" href="/style.css">
 <style>
   body{background:var(--bg);min-height:100vh}
@@ -46,6 +46,12 @@
   .font-choice input{width:auto!important;min-height:0;flex:none;margin:0;accent-color:var(--accent)}
   .folder-pair{display:flex;gap:8px}
   .folder-pair input{flex:1;font-family:ui-monospace,monospace;font-size:14px}
+  button.link{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;color:var(--accent)!important;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;min-height:0;height:auto;border-radius:0}
+  .join-offer{margin:0;color:var(--muted)}
+  .found{display:grid;gap:8px}
+  .found-home{display:grid;text-align:left;gap:2px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+  .found-home small{color:var(--muted)}
+  .code-block{font:13px/1.5 ui-monospace,monospace;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
   .warning{border:1px solid #B4483C;border-radius:10px;padding:12px 14px;color:var(--ink);background:color-mix(in srgb,#B4483C 8%,var(--surface))}
   .warning p{margin:0 0 8px}
   .optional{font-weight:400;color:var(--muted)}
@@ -61,12 +67,13 @@
     <div class="steps" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>
 
     <section class="step on" data-step="0" aria-labelledby="s0">
-      <div><h1 id="s0">Welcome</h1><p class="lead">Your inventory runs on this computer. Everything stays in a folder you choose, and you can change any of this later on the Branding page.</p></div>
+      <div><h1 id="s0">Welcome to YourInventory</h1><p class="lead">Keep track of everything in your home. It stays on your own computer, not ours, and you can change any of this later.</p></div>
+      <p class="join-offer">Already set up on a NAS or another computer? <button type="button" class="link" data-join>Connect to that home instead</button></p>
       <div class="field"><label for="house">What is your house or family called?</label>
         <input id="house" type="text" maxlength="40" placeholder="e.g. Yewberry, The Smiths, Rose Cottage" autocomplete="off" autofocus>
         <small>Shown above page titles and on each item's label.</small></div>
       <div class="field"><label for="app-name">App name</label>
-        <input id="app-name" type="text" maxlength="60" placeholder="Home Inventory" autocomplete="off">
+        <input id="app-name" type="text" maxlength="60" placeholder="YourInventory" autocomplete="off">
         <small>Filled in for you as "<span data-house-text>House</span> Inventory". Change it if you like.</small></div>
     </section>
 
@@ -103,6 +110,22 @@
         <small>Each night's backup is copied here too, so a broken or stolen computer doesn't take your inventory with it. The newest 14 are kept.</small></div>
     </section>
 
+    <section class="step" data-step="5" aria-labelledby="s5">
+      <div><h1 id="s5">Connect to your home</h1><p class="lead">This computer opens the inventory that already runs on your NAS or always-on computer. Nothing is stored here.</p></div>
+      <div class="field"><span class="field-label">On this network</span><div class="found" data-found><p class="hint">Looking for homes…</p></div></div>
+      <div class="field"><label for="join-address">Or type its address</label>
+        <span class="folder-pair"><input id="join-address" type="text" spellcheck="false" placeholder="192.168.1.50:8381"><button type="button" class="btn primary" data-join-go>Connect</button></span>
+        <small>Shown on the hub's Phones and devices page.</small></div>
+      <details class="hint"><summary>Not installed on your NAS yet?</summary>
+        <p>On a NAS with Docker (Synology Container Manager, QNAP Container Station, Unraid) run:</p>
+        <pre class="code-block">docker run -d --name yourinventory --restart unless-stopped --network host \
+  -e INVENTORY_MDNS=1 -v yourinventory-data:/data \
+  ghcr.io/taneesh1311/home-inventory:latest</pre>
+        <p>Then open <strong>http://&lt;the NAS address&gt;:8381</strong> in a browser to name your home, and come back here. On another always-on computer, install YourInventory there and choose <em>Set up a new home</em>.</p>
+      </details>
+      <p><button type="button" class="link" data-join-back>Set up a new home on this computer instead</button></p>
+    </section>
+
     <section class="step" data-step="4" aria-labelledby="s4">
       <div class="done"><h1 id="s4">Setting things up…</h1><p class="lead" data-status>Creating your inventory folder and opening the app.</p></div>
     </section>
@@ -116,7 +139,7 @@
 
   <aside class="preview" aria-label="Preview">
     <div class="panel">
-      <div class="mini-bar"><span class="mini-mark" data-mini-mark></span><span data-app-text>Home Inventory</span></div>
+      <div class="mini-bar"><span class="mini-mark" data-mini-mark></span><span data-app-text>YourInventory</span></div>
     </div>
     <div class="panel">
       <span class="eyebrow-demo" data-house-text>House</span>
@@ -141,7 +164,7 @@ const house = $('#house'), appName = $('#app-name'), accent = $('#accent'), pick
 const safe = text => text.replace(/[<>:"/\\|?*]/g, '').trim();
 
 function houseName() { return house.value.trim().replace(/\s+/g, ' '); }
-function chosenName() { return appName.value.trim() || (houseName() ? houseName() + ' Inventory' : 'Home Inventory'); }
+function chosenName() { return appName.value.trim() || (houseName() ? houseName() + ' Inventory' : 'YourInventory'); }
 function refresh() {
   const h = houseName() || 'House';
   if (!state.nameTouched) appName.value = houseName() ? h + ' Inventory' : '';
@@ -168,7 +191,7 @@ function show(step) {
   $$('.step').forEach(s => s.classList.toggle('on', +s.dataset.step === step));
   $$('.steps span').forEach((s, i) => s.classList.toggle('on', i <= Math.min(step, 3)));
   $('[data-back]').hidden = step === 0 || step === 4;
-  $('[data-nav]').hidden = step === 4;
+  $('[data-nav]').hidden = step === 4 || step === 5;
   $('[data-next]').textContent = step === 3 ? 'Create my inventory' : 'Next';
   $('[data-error]').hidden = true;
   const focus = $('.step.on input[type=text]'); focus && focus.focus();
@@ -255,6 +278,35 @@ async function checkFolder() {
   $('[data-folder-warning]').hidden = !state.warning;
   if (!state.warning) $('[data-accept-risk]').checked = false;
 }
+
+// Join mode: open a home that already runs on a NAS or another computer.
+async function join(address) {
+  $('[data-error]').hidden = true;
+  show(4); $('[data-status]').textContent = 'Connecting…';
+  const reply = await setupRequest('/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address }) }).catch(() => null);
+  const data = reply ? await reply.json().catch(() => ({})) : {};
+  if (!reply || !reply.ok) { show(5); return fail(data.error || 'Couldn\'t connect. Try again.'); }
+  $('[data-status]').textContent = 'Opening your home…';
+  location.replace(data.url);
+}
+async function findHomes() {
+  const box = $('[data-found]');
+  box.innerHTML = '<p class="hint">Looking for homes…</p>';
+  const data = await setupRequest('/api/find', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.json()).catch(() => ({}));
+  const hubs = data.hubs || [];
+  if (!hubs.length) { box.innerHTML = '<p class="hint">None found yet. Type the address below, or <button type="button" class="link" data-rescan>look again</button>.</p>'; $('[data-rescan]').onclick = findHomes; return; }
+  box.replaceChildren(...hubs.map(hub => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'found-home';
+    b.append(Object.assign(document.createElement('strong'), { textContent: hub.name }), Object.assign(document.createElement('small'), { textContent: hub.url.replace(/^https?:\/\//, '') }));
+    b.onclick = () => join(hub.url);
+    return b;
+  }));
+}
+$('[data-join]').addEventListener('click', () => { show(5); findHomes(); });
+$('[data-join-back]').addEventListener('click', () => show(0));
+$('[data-join-go]').addEventListener('click', () => join($('#join-address').value));
+$('#join-address').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); join($('#join-address').value); } });
 
 setupRequest('/api/defaults').then(r => r.json()).then(d => {
   state.documents = d.documents; state.folder = d.folder || ''; state.sep = d.sep || '\\';

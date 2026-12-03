@@ -33,16 +33,22 @@ def in_phone_app(request):
     return "HomeInventoryApp" in request.headers.get("User-Agent", "")
 
 
+def in_our_app(request):
+    """The phone app, or the desktop app joined to a hub elsewhere (YourInventoryDesktop): both stay signed in."""
+    agent = request.headers.get("User-Agent", "")
+    return "HomeInventoryApp" in agent or "YourInventoryDesktop" in agent
+
+
 class OwnerLogin(LoginView):
     form_class = SignInForm
 
     def form_valid(self, form):
         from . import pairing
         response = super().form_valid(form)
-        if in_phone_app(self.request):
-            # Signing in inside the phone app pairs the phone, so it stays signed in.
+        if in_our_app(self.request):
+            # Signing in inside the phone or desktop app pairs that device, so it stays signed in.
             device = pairing.pair(self.request, response, form.get_user())
-            audit.record(self.request, "Paired a phone", target_type="device", label=device.name)
+            audit.record(self.request, "Paired a device", target_type="device", label=device.name)
             return response
         self.request.session.set_expiry(None if self.request.is_secure() and self.request.POST.get("remember") else 0)
         return response
