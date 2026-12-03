@@ -14,6 +14,106 @@ const $ = id => document.getElementById(id);
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
 const store = hubs => localStorage.setItem(KEY, JSON.stringify(hubs));
 
+// ---------- the saved copy: every item kept on this phone, for when the hub is asleep or out of reach ----------
+// Each paired home gives this app its own key (it arrives on ?linked=<hub id>&key=…&next=… after pairing).
+const KEYS = 'home-inventory.keys';
+const COPY = id => 'home-inventory.copy.' + id;
+const keys = () => { try { return JSON.parse(localStorage.getItem(KEYS)) || {}; } catch { return {}; } };
+const copyOf = id => { try { return JSON.parse(localStorage.getItem(COPY(id))); } catch { return null; } };
+function setKey(id, key) {
+  const all = keys();
+  if (key) all[id] = key; else delete all[id];
+  localStorage.setItem(KEYS, JSON.stringify(all));
+}
+
+async function refreshCopy(url, id, timeout = 2500) {
+  const key = keys()[id];
+  if (!key) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url + '/api/snapshot', { headers: { Authorization: 'Bearer ' + key }, signal: controller.signal, cache: 'no-store' });
+    if (response.status === 401) { setKey(id, ''); return; }  // unpaired on the hub: stop trying
+    const data = await response.json();
+    if (data.id === id && Array.isArray(data.items)) localStorage.setItem(COPY(id), JSON.stringify(data));
+  } catch { /* keep the copy we have */ } finally { clearTimeout(timer); }
+}
+
+// Open a home: first refresh its saved copy (quickly), then go there. A phone with no key yet asks the hub
+// for one on the way (/pair/key/ signs in if needed, hands the key over and comes back).
+async function openHub(url, info) {
+  await refreshCopy(url, info.id);
+  location.href = url + (keys()[info.id] || !info.saved_copy ? '/' : '/pair/key/');
+}
+
+function when(iso) {
+  const d = new Date(iso), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return time + ' today';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + time;
+}
+
+function offerCopy(hub) {
+  const copy = hub && copyOf(hub.id);
+  const old = document.querySelector('.copy-offer');
+  if (old) old.remove();
+  if (!copy) return;
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'copy-offer secondary',
+                                textContent: 'Open the saved copy (from ' + when(copy.generated) + ')' });
+  button.addEventListener('click', () => showCopy(hub.id));
+  $('status').after(button);
+}
+
+function showCopy(id) {
+  const copy = copyOf(id);
+  if (!copy) return;
+  $('home').hidden = true;
+  $('copy').hidden = false;
+  $('copy-name').textContent = copy.name || 'Your home';
+  $('copy-when').textContent = 'Saved copy from ' + when(copy.generated) + '. Read only: changes need the hub.';
+  const search = $('copy-search');
+  search.value = '';
+  const draw = () => {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = copy.items.filter(item => {
+      const text = [item.name, item.code, item.location, item.category, item.manufacturer, item.model, ...(item.groups || [])].join(' ').toLowerCase();
+      return words.every(w => text.includes(w) || item.code.includes(w.replace(/\s/g, '')));
+    });
+    $('copy-count').textContent = matches.length + (matches.length === 1 ? ' item' : ' items');
+    $('copy-list').replaceChildren(...matches.slice(0, 300).map(item => {
+      const row = document.createElement('details');
+      row.className = 'copy-item';
+      const summary = document.createElement('summary');
+      summary.append(Object.assign(document.createElement('strong'), { textContent: item.name }),
+                     Object.assign(document.createElement('small'), { textContent: item.code.slice(0, 4) + ' ' + item.code.slice(4) + (item.location ? ' · ' + item.location : '') + ' · ' + item.status }));
+      const facts = document.createElement('dl');
+      for (const [label, value] of [['Groups', (item.groups || []).join(', ')], ['Category', item.category], ['Make', item.manufacturer],
+                                    ['Model', item.model], ['Serial', item.serial], ['Warranty ends', item.warranty_end],
+                                    ['Service due', item.service_due], ['Notes', item.notes]]) {
+        if (!value) continue;
+        facts.append(Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value }));
+      }
+      row.append(summary, facts);
+      return row;
+    }));
+  };
+  search.oninput = draw;
+  draw();
+  window.scrollTo(0, 0);
+}
+$('copy-back').addEventListener('click', () => { $('copy').hidden = true; $('home').hidden = false; });
+
+// Coming back from pairing on a hub: keep the key for its saved copy, then carry on to the hub.
+{
+  const params = new URLSearchParams(location.search);
+  const next = params.get('next') || '';
+  if (params.get('linked') && params.get('key')) {
+    setKey(params.get('linked'), params.get('key'));
+    history.replaceState(null, '', location.pathname + '?switch=1');
+    if (/^https?:\/\//.test(next)) refreshCopy(new URL(next).origin, params.get('linked'), 4000).finally(() => location.replace(next));
+  }
+}
+
 function status(text, error = false) {
   const el = $('status');
   el.hidden = !text;
@@ -75,9 +175,11 @@ async function connect(address, remote = '', pair = '') {
   if (found) {
     remember(found.url, found.info, url.startsWith('http://') ? url : '');
     // A pairing code signs this phone in for good, without typing a password.
-    location.href = found.url + (pair ? '/pair/?' + new URLSearchParams({ code: pair, device: DEVICE }) : '/');
+    if (pair) location.href = found.url + '/pair/?' + new URLSearchParams({ code: pair, device: DEVICE });
+    else openHub(found.url, found.info);
   } else {
     status('Couldn\'t reach a hub at ' + url.replace(/^https?:\/\//, '') + '. Check the phone is on the same Wi-Fi and the hub is switched on.', true);
+    offerCopy(saved().find(h => h.url === url || normalise(h.remote) === url));
   }
 }
 
@@ -135,7 +237,7 @@ function drawFound() {
 
 function discover() {
   const zeroconf = plugins.ZeroConf;
-  if (!zeroconf) { $('searching').textContent = 'Scan the QR code on the hub\'s Devices page, or type its address.'; return; }
+  if (!zeroconf) { $('searching').textContent = 'Scan the QR code on the hub\'s Phones and devices page, or type its address.'; return; }
   Promise.resolve(zeroconf.watch({ type: SERVICE, domain: 'local.' }, result => {
     const service = result && result.service;
     if (!service || result.action !== 'resolved') return;
@@ -157,7 +259,7 @@ function discover() {
     if (match && match.url !== url) { match.url = url; store(hubs); drawSaved(); }
     drawFound();
   })).catch(() => { $('searching').textContent = 'Couldn\'t search this network. Scan the QR code instead.'; });
-  setTimeout(() => { if (!found.size) $('searching').textContent = 'No hubs found yet. Scan the QR code on the hub\'s Devices page.'; }, 8000);
+  setTimeout(() => { if (!found.size) $('searching').textContent = 'No hubs found yet. Scan the QR code on the hub\'s Phones and devices page.'; }, 8000);
 }
 
 // ---------- QR code from the hub's Devices page: {"hub": "http://...:8381", "id": "..."} ----------
@@ -239,16 +341,17 @@ for (const hub of saved()) {
 
 // Reopen the last home straight away, unless the person came back here on purpose ("Switch home").
 (async () => {
-  if (new URLSearchParams(location.search).has('switch')) return;
+  if (new URLSearchParams(location.search).has('switch') || new URLSearchParams(location.search).has('linked')) return;
   const last = saved().find(h => h.id === localStorage.getItem(LAST));
   if (!last) return;
   status('Opening ' + (last.name || 'your home') + '…');
   const found = await reach([last.url, last.remote], 2500);
   if (found) {
     remember(found.url, found.info, last.url);
-    location.href = found.url + '/';
+    openHub(found.url, found.info);
   } else {
     status((last.name || 'Your home') + ' isn\'t reachable right now. Is the hub switched on' +
            (last.remote ? '?' : ', and is this phone on the same Wi-Fi?'), true);
+    offerCopy(last);
   }
 })();

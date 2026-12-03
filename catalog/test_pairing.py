@@ -34,7 +34,9 @@ class PairWithCode(PairingTestCase):
         code = self.pairing_code(self.member)
         phone = self.client_class(HTTP_USER_AGENT=APP)
         response = phone.get("/pair/", {"code": code.lower().replace("-", " "), "device": "iPhone"})
-        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        # In the app: hand the app its key for the saved copy, then come back to this hub.
+        self.assertContains(response, 'location.replace("capacitor://localhost/?switch=1&linked=')
+        self.assertContains(response, "next=http%3A%2F%2Ftestserver%2F")
         self.assertIn(pairing.COOKIE, response.cookies)
         device = PairedDevice.objects.get()
         self.assertEqual((device.user, device.name), (self.member, "iPhone"))
@@ -57,7 +59,7 @@ class PairWithCode(PairingTestCase):
 
     def test_devices_page_code_pairs_the_admin_who_made_it(self):
         code = self.pairing_code()
-        self.client.get("/pair/", {"code": code})
+        self.assertRedirects(self.client.get("/pair/", {"code": code}), "/", fetch_redirect_response=False)
         self.assertEqual(PairedDevice.objects.get().user, self.owner)
 
     def test_only_admins_make_codes_for_other_people(self):
@@ -70,7 +72,7 @@ class PairBySigningIn(PairingTestCase):
     def test_signing_in_inside_the_app_pairs_the_phone(self):
         phone = self.client_class(HTTP_USER_AGENT=APP)
         response = phone.post("/login/", {"username": "sam", "password": PASSWORD})
-        self.assertEqual(response.status_code, 302)
+        self.assertContains(response, "linked=")
         self.assertIn(pairing.COOKIE, response.cookies)
         self.assertEqual(PairedDevice.objects.get().user, self.member)
 
@@ -124,3 +126,38 @@ class JoinedComputer(PairingTestCase):
         computer = self.client_class(HTTP_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131 YourInventoryDesktop/1.2.0")
         computer.post("/login/", {"username": "sam", "password": PASSWORD})
         self.assertEqual(PairedDevice.objects.get().name, "Windows computer")
+
+
+class SavedCopy(PairingTestCase):
+    def app_key(self, person):
+        from urllib.parse import parse_qs, urlsplit
+        phone = self.client_class(HTTP_USER_AGENT=APP)
+        page = phone.post("/login/", {"username": person.username, "password": PASSWORD}).content.decode()
+        target = re.search(r'location.replace\("([^"]+)"\)', page).group(1)
+        return phone, parse_qs(urlsplit(target).query)["key"][0]
+
+    def test_paired_phone_reads_every_item_with_its_key(self):
+        from .models import Item, Location
+        Item.create_asset(name="Kettle", location=Location.objects.create(path="Kitchen"))
+        Item.create_asset(name="Old radio", archived=True)
+        phone, key = self.app_key(self.member)
+        anonymous = self.client_class()
+        response = anonymous.get("/api/snapshot", HTTP_AUTHORIZATION=f"Bearer {key}", HTTP_ORIGIN="capacitor://localhost")
+        self.assertEqual(response["Access-Control-Allow-Origin"], "capacitor://localhost")
+        data = response.json()
+        self.assertEqual([(i["name"], i["location"]) for i in data["items"]], [("Kettle", "Kitchen")])
+        self.assertEqual(data["for"], "Sam")
+
+    def test_no_key_wrong_key_or_unpaired_phone_gets_nothing(self):
+        phone, key = self.app_key(self.member)
+        self.assertEqual(self.client.get("/api/snapshot").status_code, 401)
+        self.assertEqual(self.client.get("/api/snapshot", HTTP_AUTHORIZATION="Bearer " + "x" * 43).status_code, 401)
+        phone.post("/logout/")
+        self.assertEqual(self.client.get("/api/snapshot", HTTP_AUTHORIZATION=f"Bearer {key}").status_code, 401)
+        preflight = self.client.options("/api/snapshot", HTTP_ORIGIN="https://evil.example")
+        self.assertNotIn("Access-Control-Allow-Origin", preflight)
+
+    def test_phone_paired_before_saved_copies_gets_a_key(self):
+        phone, _ = self.app_key(self.member)
+        self.assertContains(phone.get("/pair/key/"), "linked=")
+        self.assertRedirects(self.client.get("/pair/key/"), "/login/?next=/pair/key/", fetch_redirect_response=False)

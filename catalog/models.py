@@ -146,6 +146,8 @@ class PairedDevice(models.Model):
     user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="devices")
     name = models.CharField(max_length=80)
     token_hash = models.CharField(max_length=64, unique=True)
+    # The phone app's own key for /api/snapshot (its saved copy for when the hub is asleep); hashed too.
+    api_key_hash = models.CharField(max_length=64, blank=True, db_index=True)
     created = models.DateTimeField(default=timezone.now)
     last_seen = models.DateTimeField(null=True, blank=True)
     revoked = models.DateTimeField(null=True, blank=True, db_index=True)
