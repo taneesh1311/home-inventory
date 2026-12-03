@@ -28,8 +28,10 @@ class FolderChoice(SimpleTestCase):
 
     def test_network_and_removable_drives(self):
         self.assertIn("network drive", folders.folder_warning("\\\\nas\\share\\YourInventory"))
-        with mock.patch.object(folders, "_is_system_volume", return_value=False):
-            self.assertIn("removable drive", folders.folder_warning("/Volumes/USB/YourInventory"))
+        # The Mac/Linux rule, checked on every platform (Windows asks GetDriveTypeW instead).
+        with mock.patch.object(folders.os, "name", "posix"), \
+                mock.patch.object(folders, "_is_system_volume", return_value=False):
+            self.assertEqual(folders.drive_kind("/Volumes/USB/YourInventory"), "removable")
 
     def test_own_disk_is_fine(self):
         self.assertEqual(folders.folder_warning(Path.home() / "YourInventory"), "")
