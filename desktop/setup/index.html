@@ -46,6 +46,9 @@
   .font-choice input{width:auto!important;min-height:0;flex:none;margin:0;accent-color:var(--accent)}
   .folder-pair{display:flex;gap:8px}
   .folder-pair input{flex:1;font-family:ui-monospace,monospace;font-size:14px}
+  .warning{border:1px solid #B4483C;border-radius:10px;padding:12px 14px;color:var(--ink);background:color-mix(in srgb,#B4483C 8%,var(--surface))}
+  .warning p{margin:0 0 8px}
+  .optional{font-weight:400;color:var(--muted)}
   .tree{font:13px/1.7 ui-monospace,Consolas,monospace;color:var(--sub);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;white-space:pre;overflow:auto}
   .error{background:var(--error-bg);color:var(--error);padding:10px 14px;border-radius:var(--r)}
   .done{text-align:center;padding:60px 0}
@@ -88,11 +91,16 @@
     </section>
 
     <section class="step" data-step="3" aria-labelledby="s3">
-      <div><h1 id="s3">Where to keep it</h1><p class="lead">The app keeps your database, invoices, photos and backups together in one folder.</p></div>
+      <div><h1 id="s3">Where to keep it</h1><p class="lead">The app keeps your database, invoices, photos and backups together in one folder on this computer.</p></div>
       <div class="field"><label for="folder">Inventory folder</label>
         <span class="folder-pair"><input id="folder" type="text" spellcheck="false"><button type="button" class="btn secondary" data-browse>Browse…</button></span>
-        <small>Choose a folder on this PC. A OneDrive or Dropbox folder keeps a copy in the cloud, but only run the app on one computer at a time.</small></div>
+        <small>The suggested folder is fine for most homes. Keep it on this computer's own disk.</small></div>
+      <div class="warning" data-folder-warning hidden><p data-warning-text></p>
+        <label><input type="checkbox" data-accept-risk> I understand. Use this folder anyway.</label></div>
       <div class="tree" data-tree></div>
+      <div class="field"><label for="backup-copy">Also copy backups to <span class="optional">(optional, recommended)</span></label>
+        <span class="folder-pair"><input id="backup-copy" type="text" spellcheck="false" placeholder="A USB drive, a NAS folder, or OneDrive"><button type="button" class="btn secondary" data-browse-backup>Browse…</button></span>
+        <small>Each night's backup is copied here too, so a broken or stolen computer doesn't take your inventory with it. The newest 14 are kept.</small></div>
     </section>
 
     <section class="step" data-step="4" aria-labelledby="s4">
@@ -128,7 +136,7 @@ function setupRequest(path, options = {}) {
 }
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const MARK = $('[data-logo-box]').innerHTML;
-const state = { step: 0, logo: null, nameTouched: false, folderTouched: false, documents: '' };
+const state = { step: 0, logo: null, nameTouched: false, folderTouched: false, documents: '', folder: '', sep: '\\', warning: '' };
 const house = $('#house'), appName = $('#app-name'), accent = $('#accent'), picker = $('#picker'), folder = $('#folder');
 const safe = text => text.replace(/[<>:"/\\|?*]/g, '').trim();
 
@@ -141,9 +149,10 @@ function refresh() {
   $('[data-app-text]').textContent = chosenName();
   const mark = $('[data-mini-mark]');
   if (state.logo) { const img = new Image(); img.alt = ''; img.src = state.logo; mark.replaceChildren(img); } else mark.innerHTML = MARK;
-  if (!state.folderTouched && state.documents) folder.value = state.documents + '\\' + safe(chosenName());
-  const root = (folder.value || 'Your folder').replace(/\\+$/, '');
-  $('[data-tree]').textContent = root + '\n  Documents\\    invoices, manuals and photos\n  Thumbnails\\   previews\n  Branding\\     your logo\n  Backups\\      one backup a day\n  inventory.sqlite3';
+  if (!state.folderTouched && state.folder) folder.value = state.folder;
+  const root = (folder.value || 'Your folder').replace(/[\\/]+$/, ''), s = state.sep;
+  $('[data-tree]').textContent = root + `\n  Documents${s}    invoices, manuals and photos\n  Thumbnails${s}   previews\n  Branding${s}     your logo\n  Backups${s}      one backup a day\n  inventory.sqlite3`;
+  checkFolder();
 }
 function setAccent(hex) {
   hex = hex.toUpperCase();
@@ -169,7 +178,8 @@ function fail(text) { const e = $('[data-error]'); e.textContent = text; e.hidde
 async function finish() {
   show(4);
   const body = { house: houseName(), app_name: appName.value.trim(), accent: accent.value,
-                 font: ($('input[name=font]:checked') || {}).value, folder: folder.value.trim(), logo: state.logo };
+                 font: ($('input[name=font]:checked') || {}).value, folder: folder.value.trim(), logo: state.logo,
+                 accept_risk: $('[data-accept-risk]').checked, backup_copy: $('#backup-copy').value.trim() };
   const reply = await setupRequest('/api/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   const data = reply ? await reply.json().catch(() => ({})) : {};
   if (!reply || !reply.ok) {
@@ -183,7 +193,11 @@ async function finish() {
 
 $('[data-next]').addEventListener('click', () => {
   if (state.step === 0 && !houseName()) { house.focus(); return fail('Enter your house or family name.'); }
-  if (state.step === 3) { if (!folder.value.trim()) return fail('Choose a folder.'); return finish(); }
+  if (state.step === 3) {
+    if (!folder.value.trim()) return fail('Choose a folder.');
+    if (state.warning && !$('[data-accept-risk]').checked) return fail('Choose another folder, or tick "Use this folder anyway".');
+    return finish();
+  }
   show(state.step + 1);
 });
 $('[data-back]').addEventListener('click', () => show(state.step - 1));
@@ -214,17 +228,36 @@ $('#logo').addEventListener('change', e => {
   reader.readAsDataURL(file);
 });
 $('[data-clear-logo]').addEventListener('click', () => { state.logo = null; $('#logo').value = ''; $('[data-logo-box]').innerHTML = MARK; $('[data-clear-logo]').hidden = true; refresh(); });
+async function browse(current) {
+  const reply = await setupRequest('/api/browse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current }) }).then(r => r.json()).catch(() => ({}));
+  return reply.path || '';
+}
 $('[data-browse]').addEventListener('click', async () => {
-  const reply = await setupRequest('/api/browse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: state.documents }) }).then(r => r.json()).catch(() => ({}));
-  if (reply.path) {
-    // Picking a parent folder (e.g. Documents) puts the inventory in its own named folder inside it.
-    folder.value = /inventory/i.test(reply.path.split('\\').pop()) ? reply.path : reply.path.replace(/\\+$/, '') + '\\' + safe(chosenName());
+  const path = await browse(folder.value);
+  if (path) {
+    // Picking a parent folder (e.g. a drive) puts the inventory in its own YourInventory folder inside it.
+    folder.value = /inventory/i.test(path.split(/[\\/]/).pop()) ? path : path.replace(/[\\/]+$/, '') + state.sep + 'YourInventory';
     state.folderTouched = true; refresh();
   }
 });
+$('[data-browse-backup]').addEventListener('click', async () => {
+  const path = await browse($('#backup-copy').value);
+  if (path) $('#backup-copy').value = /backup/i.test(path.split(/[\\/]/).pop()) ? path : path.replace(/[\\/]+$/, '') + state.sep + 'YourInventory backups';
+});
+// Synced (OneDrive, iCloud...), network and removable folders get a plain warning and need a tick to use.
+let checking = 0;
+async function checkFolder() {
+  const ticket = ++checking, value = folder.value.trim();
+  const reply = value ? await setupRequest('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder: value }) }).then(r => r.json()).catch(() => ({})) : {};
+  if (ticket !== checking) return;
+  state.warning = reply.warning || '';
+  $('[data-warning-text]').textContent = state.warning;
+  $('[data-folder-warning]').hidden = !state.warning;
+  if (!state.warning) $('[data-accept-risk]').checked = false;
+}
 
 setupRequest('/api/defaults').then(r => r.json()).then(d => {
-  state.documents = d.documents;
+  state.documents = d.documents; state.folder = d.folder || ''; state.sep = d.sep || '\\';
   const swatches = $('[data-swatches]');
   for (const [label, hex] of d.presets) {
     const b = document.createElement('button');

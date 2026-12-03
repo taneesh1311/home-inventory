@@ -142,6 +142,24 @@ def document_reader():
             time.sleep(30)
 
 
+def copy_latest_backup(folder):
+    """Copy the newest backup to the household's second place, if they chose one (hub.json "backup_copy").
+    A missing USB drive or NAS is logged and tried again tomorrow; it never stops the hub."""
+    from django.conf import settings
+    from .folders import copy_backup
+    destination = read_hub(settings.DATA).get("backup_copy")
+    newest = sorted(Path(folder).glob("inventory-*.zip"))[-1:]
+    if not destination or not newest:
+        return None
+    try:
+        copy = copy_backup(newest[0], destination)
+        log.info("Backup copied to %s", destination)
+        return copy
+    except OSError:
+        log.exception("Could not copy the backup to %s; it stays in %s", destination, folder)
+        return None
+
+
 def nightly_backups(folder):
     """One backup a day (also on first start); keep the newest 14."""
     from django.core.management import call_command
@@ -158,6 +176,7 @@ def nightly_backups(folder):
                 for old in sorted(folder.glob("inventory-*.zip"))[:-KEEP_BACKUPS]:
                     old.unlink()
                 log.info("Backup written")
+                copy_latest_backup(folder)
             except Exception:
                 log.exception("Backup failed; retrying in 15 minutes")
                 time.sleep(15 * 60)

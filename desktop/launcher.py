@@ -215,7 +215,9 @@ class Setup:
                     if not self.authorized():
                         return self._send({"error": "Refused"}, status=403)
                     from catalog import branding
-                    return self._send({"documents": str(documents_folder()),
+                    from inventory_hub.folders import default_folder
+                    return self._send({"documents": str(documents_folder()), "folder": str(default_folder()),
+                                       "sep": os.sep,
                                        "presets": branding.PRESETS,
                                        "fonts": [[k, label, stack] for k, (label, stack) in branding.FONTS.items()]})
                 self._send({"error": "Not found"}, status=404)
@@ -241,7 +243,11 @@ class Setup:
                 if not isinstance(body, dict):
                     return self._send({"error": "Expected a JSON object"}, status=400)
                 if self.path == "/api/browse":
-                    return self._send({"path": setup.choose_folder(body.get("current") or str(documents_folder()))})
+                    return self._send({"path": setup.choose_folder(body.get("current") or str(Path.home()))})
+                if self.path == "/api/check":
+                    from inventory_hub.folders import folder_warning
+                    folder = str(body.get("folder") or "").strip()
+                    return self._send({"warning": folder_warning(folder) if folder else ""})
                 if self.path == "/api/finish":
                     try:
                         with setup.submission:
@@ -275,6 +281,11 @@ class Setup:
                 probe.flush()
         except OSError:
             raise ValueError("That folder can't be used. Choose one you can save files in.")
+        from inventory_hub.folders import folder_warning
+        warning = folder_warning(folder)
+        if warning and not body.get("accept_risk"):
+            raise ValueError(warning)
+        backup_copy = writable_backup_place(body.get("backup_copy"), folder)
         logo = body.get("logo")
         if logo:
             try:
@@ -285,8 +296,30 @@ class Setup:
             values["logo"] = True
         branding.save(folder, values)
         create_layout(folder)
+        if backup_copy:
+            from inventory_hub.server import read_hub, write_hub
+            write_hub(folder, {**read_hub(folder), "backup_copy": str(backup_copy)})
         self.result = folder.resolve()
         self.done.set()
+
+
+def writable_backup_place(value, inventory):
+    """The optional second place for backup copies (USB drive, NAS folder, OneDrive...), checked now."""
+    value = str(value or "").strip()
+    if not value:
+        return None
+    place = Path(os.path.expandvars(value)).expanduser()
+    if not place.is_absolute():
+        raise ValueError("Choose a full folder path for the backup copies, or leave it empty.")
+    if place.resolve() == Path(inventory).resolve() or Path(inventory).resolve() in place.resolve().parents:
+        raise ValueError("Choose a backup place outside the inventory folder, ideally on another drive.")
+    try:
+        place.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=place) as probe:
+            probe.write(b"ok")
+    except OSError:
+        raise ValueError("The backup place can't be used. Is the drive connected? Choose another, or leave it empty.")
+    return place
 
 
 def create_layout(folder):
@@ -295,14 +328,15 @@ def create_layout(folder):
     readme = folder / "READ ME.txt"
     if not readme.exists():
         readme.write_text(
-            "This folder belongs to your Home Inventory app.\n\n"
+            "This folder belongs to your YourInventory app.\n\n"
             f"  Documents{os.sep}   invoices, manuals and photos you added (stored by fingerprint, named in the app)\n"
             f"  Thumbnails{os.sep}  small previews of each document\n"
             f"  Branding{os.sep}    your logo and the icons made from it\n"
             f"  Backups{os.sep}     one backup ZIP per day, the newest 14 kept\n"
             "  inventory.sqlite3  the database (items, groups, purchases)\n\n"
-            "Add, rename and delete things in the app, not here. To be safe, copy the Backups folder\n"
-            "to another drive or cloud storage now and then.\n", encoding="utf-8")
+            "Add, rename and delete things in the app, not here. Keep this folder on this computer's own disk\n"
+            "(not OneDrive, iCloud, Dropbox, a USB stick or a network drive). Backups can also be copied\n"
+            "to a second place you choose, such as a USB drive or a NAS folder.\n", encoding="utf-8")
 
 
 # ---------- the app itself ----------
