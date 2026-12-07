@@ -1,0 +1,89 @@
+# Builds the Android phone app (.apk) for sideloading. On a version tag (v1.2.3 or v1.2.3-rc.1) it is attached
+# to that GitHub release; on a manual run it is kept as a workflow artifact.
+# Signed with the release key when the repository has these secrets (see docs/release.md):
+#   ANDROID_KEYSTORE_B64 (base64 .jks), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS
+# Without them it builds a debug-signed APK, which installs fine but can't upgrade a release-signed one.
+name: Android app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Version from the tag
+        shell: bash
+        run: |
+          version=$(python3 -c 'import sys; sys.path.insert(0, ".."); import inventory_hub; print(inventory_hub.VERSION)')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF#refs/tags/v}"; fi
+          echo "ANDROID_VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=$((10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "APK_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Release key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-yourinventory}" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        shell: bash
+        run: |
+          cd android
+          if [ -n "${ANDROID_KEYSTORE:-}" ]; then
+            ./gradlew --no-daemon assembleRelease
+            apk=app/build/outputs/apk/release/app-release.apk
+          else
+            echo "::warning::No release key in the repository secrets: building a debug-signed APK."
+            ./gradlew --no-daemon assembleDebug
+            apk=app/build/outputs/apk/debug/app-debug.apk
+          fi
+          mkdir -p ../../dist
+          cp "$apk" "../../dist/YourInventory-$APK_VERSION.apk"
+      - name: Check the APK
+        shell: bash
+        run: |
+          apk="../dist/YourInventory-$APK_VERSION.apk"
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          "$aapt" dump badging "$apk" | head -3
+          "$aapt" dump badging "$apk" | grep -q "application-label:'YourInventory'"
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs "$apk" | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YourInventory-android
+          path: dist/YourInventory-*.apk
+          if-no-files-found: error
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/YourInventory-*.apk
+          prerelease: ${{ contains(github.ref_name, '-') }}
