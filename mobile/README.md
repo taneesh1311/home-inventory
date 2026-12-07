@@ -1,4 +1,4 @@
-# Home Inventory phone app (iPhone and Android)
+# YourInventory phone app (iPhone and Android)
 
 One codebase ([Capacitor](https://capacitorjs.com)) for both phones. The app's own screen is small: it finds the household's hub, remembers it, and opens it. Everything after that is the hub's own pages, so the app looks exactly like the computer version, with the household's name, logo and colours.
 
@@ -9,7 +9,7 @@ How it finds the hub:
 
 The app reopens the last home on launch. Inside a home, the extra house-shaped button in the top bar goes back to the list (**Switch home**). If a hub gets a new address from the router, the app follows it automatically when it sees the hub on the Wi-Fi again.
 
-Away from home: once the hub has it turned on, the app remembers the hub's HTTPS address and uses it whenever the home Wi-Fi isn't reachable. The **Sign in** option (find your homes with a Home Inventory Cloud account) appears once `CLOUD` in `www/app.js` is set to the service's address: see [../cloud/README.md](../cloud/README.md).
+Away from home: once the hub has it turned on, the app remembers the hub's HTTPS address and uses it whenever the home Wi-Fi isn't reachable. The **Sign in** option (find your homes with a YourInventory Cloud account) appears once `CLOUD` in `www/app.js` is set to the service's address: see [../cloud/README.md](../cloud/README.md).
 
 ## Layout
 
@@ -66,6 +66,6 @@ npm run android    # syncs and opens the project in Android Studio
 
 ## Known limits (for now)
 
-- **Plain HTTP on the home network.** A hub on a LAN address can't get a trusted certificate, so the app allows `http://` (iOS `NSAllowsArbitraryLoads`, Android cleartext). Home Inventory Cloud will give every hub an HTTPS address; tighten these settings then, before an App Store release.
+- **Plain HTTP on the home network.** A hub on a LAN address can't get a trusted certificate, so the app allows `http://` (iOS `NSAllowsArbitraryLoads`, Android cleartext). YourInventory Cloud will give every hub an HTTPS address; tighten these settings then, before an App Store release.
 - **Links open inside the app.** `allowNavigation` is `*` because a home hub can be at any address. Tighten it to the cloud hub domain once that exists.
 - **Scanning stickers inside the hub's pages** uses the browser camera, which phones only allow on HTTPS. Until the hub has HTTPS, that scanner won't open in the app; a native scanner button inside the hub pages is the next step.

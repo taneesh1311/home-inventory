@@ -6,7 +6,7 @@
 - Windows or Mac app: is it open, and is **Devices** turned on?
 - Scan the QR code on the Devices page instead, or type the address it shows.
 - Some routers stop devices seeing each other ("client isolation"). Turn it off for your home network, or use [Away from home](away-from-home.md).
-- iPhone: **Settings › Privacy & Security › Local Network** must allow Home Inventory.
+- iPhone: **Settings › Privacy & Security › Local Network** must allow YourInventory.
 
 ## The app says the hub isn't reachable
 
@@ -22,7 +22,11 @@ Text in photos needs OCR on the hub. The NAS/Docker hub includes it. On Windows 
 
 ## Windows says "Windows protected your PC" / macOS won't open the app
 
-Test builds aren't signed yet. Windows: **More info › Run anyway**. Mac: **System Settings › Privacy & Security › Open Anyway**.
+Test builds aren't signed yet. Windows: **More info › Run anyway**. Mac: **System Settings › Privacy & Security › Open Anyway**. Android: allow installing from your browser, and in Play Protect choose **More details › Install anyway**.
+
+## Phones can't connect to a Windows computer
+
+Windows Firewall is blocking it. Set your Wi-Fi's network profile to **Private** (Settings › Network & internet › your network), then in **Allow an app through Windows Firewall** tick **Private** for YourInventory.
 
 ## I forgot my password
 

@@ -2,7 +2,7 @@
 
 ## Install the app
 
-Install **Home Inventory** on iPhone or Android. While it's in testing, ask whoever runs your hub for the TestFlight invite (iPhone) or the app file (Android). Any web browser also works.
+Install **YourInventory** on your phone. Android: download the `.apk` from the [Releases page](https://github.com/taneesh1311/home-inventory/releases) on the phone and open it. iPhone: ask whoever runs your hub for the TestFlight invite. Any web browser also works.
 
 ## On your home Wi-Fi
 
@@ -12,15 +12,17 @@ A NAS or Docker hub is always reachable on the home network.
 
 Then, on the phone (on the same Wi-Fi):
 
-1. Open the app. It looks for hubs on the Wi-Fi and lists yours.
-2. Tap it, or press **Scan the QR code** and scan the code on the hub's Devices page, or type the address it shows.
-3. Sign in with your username and password.
+1. On the hub, open **Phones and devices** and press **Show a pairing code**. (For someone else's phone, use **Set up their phone** on their page under People.)
+2. Open the app and press **Scan the QR code**, then point it at the code. The phone signs in and stays signed in.
+3. Or tap your home under **On this Wi-Fi** and sign in with your username and password, or type the address the hub shows.
+
+When the hub is off or out of reach, the app offers **Open the saved copy**: a read-only list of every item, kept on the phone.
 
 The app remembers your home and opens it next time. To switch between homes, use the house button at the top of the page.
 
 ## Away from home
 
-To use the app on mobile data or at someone else's house, turn on [Away from home](away-from-home.md). Then sign in to the phone app with the household's Home Inventory Cloud account and it finds your home wherever you are.
+To use the app on mobile data or at someone else's house, turn on [Away from home](away-from-home.md). Then sign in to the phone app with the household's YourInventory Cloud account and it finds your home wherever you are.
 
 ## In a browser
 

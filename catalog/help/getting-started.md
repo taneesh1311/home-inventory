@@ -1,10 +1,10 @@
 # Getting started
 
-Home Inventory keeps a record of everything in your home that's worth remembering: what it is, where it lives, what it cost, its invoice and manual, its warranty and when it needs a service.
+YourInventory keeps a record of everything in your home that's worth remembering: what it is, where it lives, what it cost, its invoice and manual, its warranty and when it needs a service.
 
 ## How it works
 
-One computer in the house is the **hub**. It holds the database and every document. That can be the Windows or Mac app, or a NAS, mini PC or Raspberry Pi running Home Inventory. Everyone else (phones, tablets, other computers) connects to the hub.
+One computer in the house is the **hub**. It holds the database and every document. That can be the Windows or Mac app, or a NAS, mini PC or Raspberry Pi running YourInventory. Everyone else (phones, tablets, other computers) connects to the hub.
 
 - Your data stays on the hub. Nothing is sent to a cloud service unless you turn on [Away from home](away-from-home.md), and even then only the connection passes through it.
 - The hub has to be switched on for other devices to reach it.

@@ -4,12 +4,12 @@
 
 ## How it works
 
-The hub opens a secure, outgoing connection to Home Inventory Cloud (built on Cloudflare). Your phone connects to the hub's own address, e.g. `https://smith.example.app`, and the connection is passed through to your hub. The cloud keeps your account and your hub's address, **not** your inventory: items and documents stay on the hub.
+The hub opens a secure, outgoing connection to YourInventory Cloud (built on Cloudflare). Your phone connects to the hub's own address, e.g. `https://smith.example.app`, and the connection is passed through to your hub. The cloud keeps your account and your hub's address, **not** your inventory: items and documents stay on the hub.
 
 ## Turning it on
 
 1. On the hub, open **Away from home** (admins: the globe icon at the top right).
-2. Enter an email address and password for your Home Inventory Cloud account. A new email creates the account; an existing one signs in.
+2. Enter an email address and password for your YourInventory Cloud account. A new email creates the account; an existing one signs in.
 3. Choose your address name (e.g. `smith`) and press **Turn on**.
 4. After a few seconds the page shows your address. Open it on your phone to check.
 
@@ -17,7 +17,7 @@ From then on the hub reconnects by itself after restarts and Wi-Fi drops. The hu
 
 ## On the phone
 
-In the phone app press **Sign in** and use the Home Inventory Cloud email and password. The app lists your homes; tap one, then sign in with your own username and password on the hub. Family members can use the same cloud sign-in to find the home, then their own hub sign-in.
+In the phone app press **Sign in** and use the YourInventory Cloud email and password. The app lists your homes; tap one, then sign in with your own username and password on the hub. Family members can use the same cloud sign-in to find the home, then their own hub sign-in.
 
 ## Turning it off
 

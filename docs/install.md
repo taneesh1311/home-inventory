@@ -1,6 +1,6 @@
-# Installing Home Inventory
+# Installing YourInventory
 
-Home Inventory works like Home Assistant. One computer in the house is the **hub**: it keeps the database and every document. Everyone else (phones, tablets, other computers) connects to it. The hub has to stay switched on for other devices to reach it.
+YourInventory works like Home Assistant. One computer in the house is the **hub**: it keeps the database and every document. Everyone else (phones, tablets, other computers) connects to it. The hub has to stay switched on for other devices to reach it.
 
 Pick whichever fits the household:
 
@@ -17,11 +17,11 @@ Every option runs the same hub code (`inventory_hub`), so the app looks and beha
 
 ## Windows or Mac app
 
-**Mac:** download `HomeInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) from the latest release, open it and drag **Home Inventory** to Applications. The rest is the same as Windows below. See [desktop-app.md](desktop-app.md#the-mac-app) for the one-time Open Anyway step while builds are unsigned.
+**Mac:** download `YourInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) from the latest release, open it and drag **YourInventory** to Applications. The rest is the same as Windows below. See [desktop-app.md](desktop-app.md#the-mac-app) for the one-time Open Anyway step while builds are unsigned.
 
 **Windows:**
 
-1. Download `HomeInventory-Setup-<version>.exe` from the [latest release](https://github.com/taneesh1311/home-inventory/releases/latest) and run it. It installs for your Windows account only and doesn't need administrator rights.
+1. Download `YourInventory-Setup-<version>.exe` from the [latest release](https://github.com/taneesh1311/home-inventory/releases/latest) and run it. It installs for your Windows account only and doesn't need administrator rights.
 2. The first start asks for your house name, logo, colours, font and where to keep your files (default: `Documents\<House> Inventory`).
 3. To use phones, open **Devices** in the app and press **Let phones connect**. You'll choose a password for your account, and Windows asks once whether to allow the app on your network: choose **Private networks**.
 
@@ -111,7 +111,7 @@ Create a small Debian or Ubuntu Server VM (2 CPUs, 2 GB RAM, 20 GB disk plus roo
 
 - **The phone app** finds hubs on the same Wi-Fi by itself, or you scan the QR code on the hub's **Devices** page.
 - **A browser** can use the machine's address, e.g. `http://192.168.1.50:8381`. When network announcements are on, `http://<house>-inventory.local:8381` also works on most computers and iPhones.
-- **Away from home** (phone access over mobile data, with no VPN or router changes) is on the globe button for admins. It needs Home Inventory Cloud (`INVENTORY_CLOUD_URL`), see [../cloud/README.md](../cloud/README.md). The container already includes `cloudflared`.
+- **Away from home** (phone access over mobile data, with no VPN or router changes) is on the globe button for admins. It needs YourInventory Cloud (`INVENTORY_CLOUD_URL`), see [../cloud/README.md](../cloud/README.md). The container already includes `cloudflared`.
 
 ## Updating
 
