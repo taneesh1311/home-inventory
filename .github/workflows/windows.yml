@@ -35,6 +35,7 @@ jobs:
       - name: Install, check hidden startup and uninstall
         shell: pwsh
         run: |
+          trap { Write-Host "::error title=Install check::$($_.Exception.Message)"; break }
           $setup = (Get-ChildItem 'dist/YourInventory-Setup-*.exe' -ErrorAction Stop).FullName
           $installDir = Join-Path $env:RUNNER_TEMP 'Installed YourInventory'
           $app = Join-Path $installDir 'YourInventory.exe'

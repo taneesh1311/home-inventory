@@ -1,3 +1,4 @@
+# Uses the Android SDK preinstalled on GitHub's Ubuntu runners ($ANDROID_HOME).
 # Builds the Android phone app (.apk) for sideloading. On a version tag (v1.2.3 or v1.2.3-rc.1) it is attached
 # to that GitHub release; on a manual run it is kept as a workflow artifact.
 # Signed with the release key when the repository has these secrets (see docs/release.md):
@@ -32,7 +33,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
       - run: npm ci
       - run: npx cap sync android
       - name: Version from the tag
