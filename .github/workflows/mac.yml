@@ -8,6 +8,8 @@ name: Mac app
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: ["desktop/**", "inventory_hub/**", "requirements*.txt", ".github/workflows/mac.yml"]
   workflow_dispatch:
 
 permissions:
