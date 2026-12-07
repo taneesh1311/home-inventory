@@ -39,7 +39,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Find the Home Inventory hub on the home Wi-Fi (mDNS) and scan its QR code -->
+    <!-- Find the YourInventory hub on the home Wi-Fi (mDNS) and scan its QR code -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

@@ -31,14 +31,14 @@
   {% elif not available %}
   <section class="panel stack" aria-labelledby="remote-title">
     <h2 id="remote-title">Use your inventory away from home</h2>
-    <p>Home Inventory Cloud will give {{ brand.app_name }} a secure web address that works on mobile data, at work or on holiday, with no router settings. It isn't available in this version yet.</p>
+    <p>YourInventory Cloud will give {{ brand.app_name }} a secure web address that works on mobile data, at work or on holiday, with no router settings. It isn't available in this version yet.</p>
     <p class="meta">Until then, phones can use the inventory on your home Wi-Fi. <a href="/help/away-from-home/">How Away from home works</a></p>
   </section>
   {% else %}
   <form method="post" class="panel stack" aria-labelledby="remote-title" novalidate>{% csrf_token %}
     <h2 id="remote-title">Use your inventory away from home</h2>
     <p>Get a secure web address for {{ brand.app_name }} that works anywhere: on mobile data, at work or on holiday. No router settings, nothing else to install. Your items and documents stay on this hub; the cloud only passes the connection through.</p>
-    <div class="field"><label for="remote-email">Home Inventory Cloud email</label>
+    <div class="field"><label for="remote-email">YourInventory Cloud email</label>
       <input id="remote-email" name="email" type="email" autocomplete="username" required value="{{ email_value }}"></div>
     <div class="field"><label for="remote-password">Password</label>
       <input id="remote-password" name="password" type="password" autocomplete="current-password" required minlength="10">

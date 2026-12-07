@@ -245,7 +245,17 @@ def inventory(request):
     return page(request, "inventory", items=items.order_by(sort,"code"), groups=groups,
                 current_group=current_group, columns=columns,
                 sort=sort, chips=chips, q=q, show_archived=show_archived,
-                archived_count=Item.objects.filter(archived=True).count())
+                archived_count=Item.objects.filter(archived=True).count(),
+                welcome=_welcome(request) if not show_archived and not Item.objects.exists() else None)
+
+
+def _welcome(request):
+    """First steps for a brand-new inventory, shown until the first item is added."""
+    from inventory_hub.server import read_hub
+    admin = request.user.is_staff or request.user.is_superuser
+    hub = read_hub(settings.DATA)
+    return {"admin": admin, "desktop": settings.INVENTORY_DESKTOP, "folder": str(settings.DATA),
+            "backup_copy": hub.get("backup_copy") or ""}
 
 @login_required
 def edit_item(request,code=None):
@@ -891,7 +901,7 @@ def help_page(request, slug):
 
 
 
-# ---------- Away from home (Home Inventory Cloud) ----------
+# ---------- Away from home (YourInventory Cloud) ----------
 
 def _remote_url():
     """The hub's HTTPS address when Away from home is on, else ""."""
@@ -910,7 +920,7 @@ def _may_change_remote(request):
 
 @admin_only
 def remote_access(request):
-    """Link the hub to a Home Inventory Cloud account and turn its HTTPS address on or off."""
+    """Link the hub to a YourInventory Cloud account and turn its HTTPS address on or off."""
     from inventory_hub import cloud
     error = ""
     if request.method == "POST":
@@ -938,8 +948,8 @@ def remote_access(request):
                     return redirect("remote_access")
                 if op == "forget":
                     cloud.forget(settings.DATA)
-                    audit.record(request, "unlinked Home Inventory Cloud", target_type="hub", label=label)
-                    messages.success(request, "This inventory is no longer linked to a Home Inventory Cloud account.")
+                    audit.record(request, "unlinked YourInventory Cloud", target_type="hub", label=label)
+                    messages.success(request, "This inventory is no longer linked to a YourInventory Cloud account.")
                     return redirect("remote_access")
             except cloud.CloudError as problem:
                 error = str(problem)

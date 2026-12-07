@@ -22,7 +22,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Home Inventory Cloud address (from the INVENTORY_CLOUD_URL secret, kept out of the source)
+      - name: YourInventory Cloud address (from the INVENTORY_CLOUD_URL secret, kept out of the source)
         shell: bash
         env:
           CLOUD_URL: ${{ secrets.INVENTORY_CLOUD_URL }}
@@ -59,12 +59,13 @@ jobs:
           MAC_NOTARY_PROFILE: ${{ secrets.APPLE_ID != '' && 'home-inventory' || '' }}
         run: bash desktop/build-mac.sh
       - name: Smoke test the built app
-        run: .venv-desktop/bin/python desktop/smoke.py "dist/Home Inventory.app/Contents/MacOS/Home Inventory" --native
+        run: .venv-desktop/bin/python desktop/smoke.py "dist/YourInventory.app/Contents/MacOS/YourInventory" --native
       - uses: actions/upload-artifact@v4
         with:
-          name: HomeInventory-mac-${{ matrix.runner }}
-          path: dist/HomeInventory-*.dmg
+          name: YourInventory-mac-${{ matrix.runner }}
+          path: dist/YourInventory-*.dmg
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/HomeInventory-*.dmg
+          files: dist/YourInventory-*.dmg
+          prerelease: ${{ contains(github.ref_name, '-') }}

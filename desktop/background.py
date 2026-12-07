@@ -17,7 +17,7 @@ from pathlib import Path
 
 log = logging.getLogger("inventory.desktop")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_NAME = "Home Inventory"
+RUN_NAME = "YourInventory"
 STARTUP_KEY = r"Software\HomeInventory"
 STARTUP_VALUE = "StartupConfigured"
 AGENT_LABEL = "com.homeinventory.desktop"
@@ -97,7 +97,7 @@ class MacLogin:
     def set_enabled(self, enabled):
         if enabled:
             if self.executable.startswith("/Volumes/") or "/AppTranslocation/" in self.executable:
-                raise OSError("Move Home Inventory to Applications before enabling start at login.")
+                raise OSError("Move YourInventory to Applications before enabling start at login.")
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write(self.path, plistlib.dumps({
                 "Label": AGENT_LABEL,

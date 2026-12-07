@@ -1,7 +1,7 @@
 # PyInstaller build for the desktop app. Run desktop\build.ps1 (Windows) or desktop/build-mac.sh (Mac)
 # rather than calling this directly.
-#   Windows: dist\Home Inventory\Home Inventory.exe   (Inno Setup then makes the Setup.exe)
-#   Mac:     dist/Home Inventory.app                    (build-mac.sh then makes the .dmg)
+#   Windows: dist\YourInventory\YourInventory.exe   (Inno Setup then makes the Setup.exe)
+#   Mac:     dist/YourInventory.app                    (build-mac.sh then makes the .dmg)
 import re
 import sys
 from pathlib import Path
@@ -45,16 +45,16 @@ a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root)], datas=
 pyz = PYZ(a.pure)
 # On a Mac PyInstaller turns the 1024 px PNG into an .icns.
 icon = (root / "catalog" / "static" / "catalog" / "brand" / "app-1024.png") if mac else (root / "desktop" / "assets" / "app.ico")
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Home Inventory", icon=str(icon), console=False,
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="YourInventory", icon=str(icon), console=False,
           **({} if mac else {"version": str(root / "desktop" / "version.txt")}))
-coll = COLLECT(exe, a.binaries, a.datas, name="Home Inventory")
+coll = COLLECT(exe, a.binaries, a.datas, name="YourInventory")
 
 if mac:
     app = BUNDLE(
-        coll, name="Home Inventory.app", icon=str(icon), bundle_identifier="com.homeinventory.desktop",
+        coll, name="YourInventory.app", icon=str(icon), bundle_identifier="com.homeinventory.desktop",
         version=version,
         info_plist={
-            "CFBundleDisplayName": "Home Inventory",
+            "CFBundleDisplayName": "YourInventory",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": version,
             "LSMinimumSystemVersion": "12.0",

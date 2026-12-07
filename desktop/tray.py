@@ -33,7 +33,7 @@ class WindowsTray:
 
         with Image.open(image_path) as source:
             image = source.convert("RGBA")
-        self.icon = Icon("HomeInventory", image, "Home Inventory", pystray.Menu(menu_items))
+        self.icon = Icon("HomeInventory", image, "YourInventory", pystray.Menu(menu_items))
         ready = threading.Event()
 
         def setup(icon):
@@ -46,10 +46,10 @@ class WindowsTray:
         ready.wait(5)
         if not self.icon.visible:
             self.icon.stop()
-            raise RuntimeError("Could not show the Home Inventory tray icon")
+            raise RuntimeError("Could not show the YourInventory tray icon")
 
     def notify(self, message):
-        self.icon.notify(message, "Home Inventory")
+        self.icon.notify(message, "YourInventory")
 
     def stop(self):
         self.icon.stop()
@@ -99,14 +99,14 @@ def mac_tray(image_path, entries, dispatch, background):
             image = AppKit.NSImage.alloc().initWithContentsOfFile_(str(image_path))
             image.setSize_((18, 18))
             self.item.button().setImage_(image)
-            self.item.button().setToolTip_("Home Inventory")
+            self.item.button().setToolTip_("YourInventory")
             menu = AppKit.NSMenu.alloc().init()
             menu.setAutoenablesItems_(False)
             menu.setDelegate_(self.delegate)
             self.item.setMenu_(menu)
 
         def notify(self, message):
-            script = ('on run argv\n display notification (item 1 of argv) with title "Home Inventory"'
+            script = ('on run argv\n display notification (item 1 of argv) with title "YourInventory"'
                       '\nend run')
             subprocess.Popen(["/usr/bin/osascript", "-e", script, message], stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)

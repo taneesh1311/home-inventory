@@ -1,4 +1,4 @@
-// Home Inventory companion app: find the household's hub (on this Wi-Fi, by QR code or by address),
+// YourInventory companion app: find the household's hub (on this Wi-Fi, by QR code or by address),
 // remember it, and open it. The hub serves the real app, so it looks the same as on the computer.
 'use strict';
 
@@ -6,7 +6,7 @@ const SERVICE = '_home-inventory._tcp.';
 const PORT = 8381;
 const KEY = 'home-inventory.hubs';
 const LAST = 'home-inventory.last';
-// Home Inventory Cloud (Away from home). Empty until the service is launched; the sign-in stays hidden.
+// YourInventory Cloud (Away from home). Empty until the service is launched; the sign-in stays hidden.
 const CLOUD = '';
 const plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
 const $ = id => document.getElementById(id);
@@ -285,7 +285,7 @@ async function scan() {
   }
 }
 
-// ---------- Away from home: sign in to Home Inventory Cloud to find the household's homes ----------
+// ---------- Away from home: sign in to YourInventory Cloud to find the household's homes ----------
 
 async function cloudSignIn(email, password) {
   status('Signing in…');

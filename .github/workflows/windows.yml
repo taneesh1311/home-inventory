@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Home Inventory Cloud address (from the INVENTORY_CLOUD_URL secret, kept out of the source)
+      - name: YourInventory Cloud address (from the INVENTORY_CLOUD_URL secret, kept out of the source)
         shell: bash
         env:
           CLOUD_URL: ${{ secrets.INVENTORY_CLOUD_URL }}
@@ -33,14 +33,14 @@ jobs:
       - name: Install, check hidden startup and uninstall
         shell: pwsh
         run: |
-          $setup = (Get-ChildItem 'dist/HomeInventory-Setup-*.exe' -ErrorAction Stop).FullName
-          $installDir = Join-Path $env:RUNNER_TEMP 'Installed Home Inventory'
-          $app = Join-Path $installDir 'Home Inventory.exe'
+          $setup = (Get-ChildItem 'dist/YourInventory-Setup-*.exe' -ErrorAction Stop).FullName
+          $installDir = Join-Path $env:RUNNER_TEMP 'Installed YourInventory'
+          $app = Join-Path $installDir 'YourInventory.exe'
           $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           $installed = Start-Process $setup -ArgumentList "/VERYSILENT /NORESTART /DIR=""$installDir""" -Wait -PassThru
           if ($installed.ExitCode) { throw "Installer failed with exit code $($installed.ExitCode)" }
           try {
-            $command = Get-ItemPropertyValue $runKey 'Home Inventory'
+            $command = Get-ItemPropertyValue $runKey 'YourInventory'
             if ($command -ne """$app"" --background") { throw 'Incorrect login registration' }
             .\.venv-desktop\Scripts\python.exe desktop/smoke.py "$app" --native --upgrade-with "$setup"
             if ($LASTEXITCODE) { throw 'Installed app failed its native smoke test' }
@@ -48,14 +48,14 @@ jobs:
             $removed = Start-Process (Join-Path $installDir 'unins000.exe') -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
             if ($removed.ExitCode) { throw "Uninstaller failed with exit code $($removed.ExitCode)" }
           }
-          if ($null -ne (Get-Item $runKey).GetValue('Home Inventory')) { throw 'Login entry survived uninstall' }
+          if ($null -ne (Get-Item $runKey).GetValue('YourInventory')) { throw 'Login entry survived uninstall' }
       - uses: actions/upload-artifact@v4
         with:
-          name: HomeInventory-Setup
-          path: dist/HomeInventory-Setup-*.exe
+          name: YourInventory-Setup
+          path: dist/YourInventory-Setup-*.exe
           if-no-files-found: error
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/HomeInventory-Setup-*.exe
-          generate_release_notes: true
+          files: dist/YourInventory-Setup-*.exe
+          prerelease: ${{ contains(github.ref_name, '-') }}

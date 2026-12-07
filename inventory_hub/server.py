@@ -116,7 +116,7 @@ def boot():
 
 def serve(app, host, port, name):
     from waitress import create_server
-    server = create_server(app, host=host, port=port, threads=8, ident="Home Inventory",
+    server = create_server(app, host=host, port=port, threads=8, ident="YourInventory",
                            max_request_body_size=80 * 1024 * 1024)
     threading.Thread(target=server.run, name=name, daemon=True).start()
     return server
@@ -253,7 +253,7 @@ def run_headless():
     INVENTORY_HOSTS (default "local": any IP address, localhost, *.local or single-word name; add your own
     domain after a comma, e.g. "local,inventory.example.com"),
     INVENTORY_MDNS=1 to announce on the network (needs host networking in Docker),
-    INVENTORY_CLOUD_URL for Away from home (Home Inventory Cloud)."""
+    INVENTORY_CLOUD_URL for Away from home (YourInventory Cloud)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     data = Path(os.environ.get("INVENTORY_DATA", "/data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -273,7 +273,7 @@ def run_headless():
         except Exception:
             log.exception("Network announcement failed; the hub still works by address")
     addresses = ", ".join(f"http://{a}:{port}" for a in lan_addresses()) or f"port {port}"
-    log.info("Home Inventory %s is running: %s", VERSION, addresses)
+    log.info("YourInventory %s is running: %s", VERSION, addresses)
     # `docker stop`, launchd and kill send SIGTERM: stop the same way as Ctrl+C, so the announcement is
     # withdrawn (on macOS that also ends the dns-sd helper instead of leaving it behind).
     import signal

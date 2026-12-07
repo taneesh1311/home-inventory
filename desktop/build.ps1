@@ -1,5 +1,5 @@
-# Builds the Windows app:  dist\Home Inventory\Home Inventory.exe  and, when Inno Setup 6 is installed,
-# dist\HomeInventory-Setup-<version>.exe (the file you give to people).
+# Builds the Windows app:  dist\YourInventory\YourInventory.exe  and, when Inno Setup 6 is installed,
+# dist\YourInventory-Setup-<version>.exe (the file you give to people).
 #   powershell -ExecutionPolicy Bypass -File desktop\build.ps1 [-SkipTests]
 param([switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
@@ -40,8 +40,8 @@ $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\I
 if ($iscc) {
     & $iscc /Qp desktop\installer.iss
     if ($LASTEXITCODE) { throw 'Installer build failed.' }
-    Write-Host "Installer: $(Get-ChildItem dist\HomeInventory-Setup-*.exe | Select-Object -Last 1)"
+    Write-Host "Installer: $(Get-ChildItem dist\YourInventory-Setup-*.exe | Select-Object -Last 1)"
 } else {
-    Write-Host 'Inno Setup 6 is not installed, so only the app folder was built (dist\Home Inventory).'
+    Write-Host 'Inno Setup 6 is not installed, so only the app folder was built (dist\YourInventory).'
     Write-Host 'Install it from https://jrsoftware.org/isdl.php, then run this script again for a Setup.exe.'
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Mac app:  dist/Home Inventory.app  and  dist/HomeInventory-<version>-<arch>.dmg
+# Builds the Mac app:  dist/YourInventory.app  and  dist/YourInventory-<version>-<arch>.dmg
 #   desktop/build-mac.sh [--skip-tests]
 #
 # Optional signing (removes the "unidentified developer" warning), with an Apple Developer ID:
@@ -37,7 +37,7 @@ tar -xzf "$cf_tgz" -C "$cf_dir" cloudflared
 chmod 755 "$cf_dir/cloudflared"
 
 "$py" -m PyInstaller --noconfirm --clean --distpath dist --workpath build desktop/HomeInventory.spec
-app="dist/Home Inventory.app"
+app="dist/YourInventory.app"
 version=$("$py" -c 'import inventory_hub; print(inventory_hub.VERSION)')
 arch=$(uname -m)
 
@@ -48,7 +48,7 @@ if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
   codesign --verify --deep --strict "$app"
 fi
 
-dmg="dist/HomeInventory-$version-$arch.dmg"
+dmg="dist/YourInventory-$version-$arch.dmg"
 stage="$scratch/stage"
 mkdir "$stage"
 cp -R "$app" "$stage/"
@@ -56,7 +56,7 @@ ln -s /Applications "$stage/Applications"
 image="$scratch/installer.dmg"
 # Hosted Mac runners can briefly hold disk image resources after the bundle is signed.
 for attempt in 1 2 3 4 5; do
-  if output=$(hdiutil create -volname "Home Inventory" -srcfolder "$stage" -format UDZO -ov "$image" 2>&1); then
+  if output=$(hdiutil create -volname "YourInventory" -srcfolder "$stage" -format UDZO -ov "$image" 2>&1); then
     echo "$output"
     break
   fi

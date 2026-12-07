@@ -661,7 +661,7 @@ if ('desktop' in document.documentElement.dataset) {
   }, true);
 }
 
-// Inside the Home Inventory phone app: a way back to the app's list of homes. Signing out goes back there
+// Inside the YourInventory phone app: a way back to the app's list of homes. Signing out goes back there
 // too, instead of leaving the phone on this hub's sign-in page.
 if (/HomeInventoryApp/.test(navigator.userAgent)) {
   const appHome = (/Android/.test(navigator.userAgent) ? 'https://localhost/' : 'capacitor://localhost/') + '?switch=1';
