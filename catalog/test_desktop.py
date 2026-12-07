@@ -288,6 +288,59 @@ class DesktopSetupTests(SimpleTestCase):
             self.assertEqual(hub.config, background.read_json(hub.config_file))
 
 
+class DesktopRestoreTests(SimpleTestCase):
+    """The wizard's Restore a backup path: checked fingerprints, a new empty folder, then the normal handoff."""
+
+    def make_backup(self, folder, tamper=False):
+        import hashlib
+        import zipfile
+        db = b"SQLite format 3\x00 test"
+        doc = b"%PDF-1.4 invoice"
+        manifest = {"inventory.sqlite3": hashlib.sha256(db).hexdigest(),
+                    "Documents/ab/abcd.pdf": hashlib.sha256(doc).hexdigest()}
+        archive = Path(folder) / "inventory-20261207T020000Z.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("manifest.json", json.dumps(manifest))
+            z.writestr("inventory.sqlite3", db)
+            z.writestr("Documents/ab/abcd.pdf", doc + (b"!" if tamper else b""))
+        return archive
+
+    def test_restore_unpacks_into_a_new_folder_and_finishes_setup(self):
+        from desktop.launcher import Setup
+        setup = Setup(lambda _: None)
+        self.addCleanup(setup.close)
+        with tempfile.TemporaryDirectory() as folder:
+            archive = self.make_backup(folder)
+            target = Path(folder) / "Restored"
+            with mock.patch("inventory_hub.folders.folder_warning", return_value=""):
+                setup.restore({"backup": str(archive), "folder": str(target)})
+            self.assertTrue(setup.done.is_set())
+            self.assertEqual(setup.result, target.resolve())
+            self.assertTrue((target / "inventory.sqlite3").is_file())
+            self.assertEqual((target / "Documents/ab/abcd.pdf").read_bytes(), b"%PDF-1.4 invoice")
+            self.assertTrue((target / "Backups").is_dir())
+
+    def test_restore_refuses_damaged_backups_and_folders_in_use(self):
+        from desktop.launcher import Setup
+        setup = Setup(lambda _: None)
+        self.addCleanup(setup.close)
+        with tempfile.TemporaryDirectory() as folder, mock.patch("inventory_hub.folders.folder_warning", return_value=""):
+            damaged = self.make_backup(folder, tamper=True)
+            with self.assertRaisesRegex(ValueError, "couldn't be restored"):
+                setup.restore({"backup": str(damaged), "folder": str(Path(folder) / "new")})
+            used = Path(folder) / "used"
+            used.mkdir()
+            (used / "inventory.sqlite3").write_text("household data")
+            with self.assertRaisesRegex(ValueError, "already has files"):
+                setup.restore({"backup": str(damaged), "folder": str(used)})
+            not_zip = Path(folder) / "notes.txt"
+            not_zip.write_text("hello")
+            with self.assertRaisesRegex(ValueError, "isn't a YourInventory backup"):
+                setup.restore({"backup": str(not_zip), "folder": str(Path(folder) / "new")})
+            self.assertFalse(setup.done.is_set())
+            self.assertEqual((used / "inventory.sqlite3").read_text(), "household data")
+
+
 class DesktopLogTests(SimpleTestCase):
     def test_windowed_output_and_hub_logs_share_rotation(self):
         import logging

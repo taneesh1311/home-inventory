@@ -1,4 +1,4 @@
-"""Home Inventory for Windows and Mac: the same Django app, running privately on this computer in its own window.
+"""YourInventory for Windows and Mac: the same Django app, running privately on this computer in its own window.
 
 What happens when someone opens the app:
   1. First run only: a setup wizard asks for the house name, logo, colour, font and data folder,
@@ -29,6 +29,7 @@ import time
 import traceback
 import uuid
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -163,8 +164,9 @@ def add_ocr_tools_to_path():
 class Setup:
     """A tiny local web server for the wizard page; the window shows it before Django exists."""
 
-    def __init__(self, choose_folder):
+    def __init__(self, choose_folder, choose_file=None):
         self.choose_folder = choose_folder
+        self.choose_file = choose_file or (lambda current: None)
         self.done = threading.Event()
         self.submission = threading.Lock()
         self.launched = threading.Event()
@@ -245,6 +247,8 @@ class Setup:
                     return self._send({"error": "Expected a JSON object"}, status=400)
                 if self.path == "/api/browse":
                     return self._send({"path": setup.choose_folder(body.get("current") or str(Path.home()))})
+                if self.path == "/api/browse-backup":
+                    return self._send({"path": setup.choose_file(body.get("current") or str(Path.home()))})
                 if self.path == "/api/check":
                     from inventory_hub.folders import folder_warning
                     folder = str(body.get("folder") or "").strip()
@@ -263,17 +267,17 @@ class Setup:
                     if not setup.app_url:
                         return self._send({"error": setup.error or "YourInventory closed."}, status=503)
                     return self._send({"url": setup.app_url})
-                if self.path == "/api/finish":
+                if self.path in ("/api/finish", "/api/restore"):
                     try:
                         with setup.submission:
                             if setup.done.is_set():
                                 return self._send({"error": "Setup has already finished."}, status=409)
-                            setup.finish(body)
+                            (setup.restore if self.path == "/api/restore" else setup.finish)(body)
                     except ValueError as problem:
                         return self._send({"error": str(problem)}, status=400)
                     setup.launched.wait()
                     if not setup.app_url:
-                        return self._send({"error": setup.error or "Home Inventory closed."}, status=503)
+                        return self._send({"error": setup.error or "YourInventory closed."}, status=503)
                     return self._send({"url": setup.app_url})
                 self._send({"error": "Not found"}, status=404)
 
@@ -287,7 +291,7 @@ class Setup:
             raise ValueError("Choose where to keep your inventory.")
         folder = Path(os.path.expandvars(folder)).expanduser()
         if not folder.is_absolute():
-            example = r"C:\Users\you\Documents\Home Inventory" if IS_WINDOWS else "/Users/you/Documents/Home Inventory"
+            example = r"C:\Users\you\Documents\YourInventory" if IS_WINDOWS else "/Users/you/Documents/YourInventory"
             raise ValueError(f"Choose a full folder path, like {example}.")
         try:
             folder.mkdir(parents=True, exist_ok=True)
@@ -318,12 +322,44 @@ class Setup:
         self.done.set()
 
 
+    def restore(self, body):
+        """Restore a backup ZIP (from this or another computer, or a NAS hub) into a new, empty folder."""
+        archive = Path(os.path.expandvars(str(body.get("backup") or "").strip())).expanduser()
+        if not str(body.get("backup") or "").strip():
+            raise ValueError("Choose the backup file to restore.")
+        if not archive.is_file() or not zipfile.is_zipfile(archive):
+            raise ValueError("That isn't a YourInventory backup. Choose a .zip file from a Backups folder.")
+        folder = Path(os.path.expandvars(str(body.get("folder") or "").strip())).expanduser()
+        if not str(body.get("folder") or "").strip() or not folder.is_absolute():
+            raise ValueError("Choose a full folder path for the restored inventory.")
+        if folder.exists() and any(folder.iterdir()):
+            raise ValueError("That folder already has files in it. Choose a new, empty folder for the restored inventory.")
+        from inventory_hub.folders import folder_warning
+        warning = folder_warning(folder)
+        if warning and not body.get("accept_risk"):
+            raise ValueError(warning)
+        restore_backup(archive, folder)
+        create_layout(folder)
+        self.result = folder.resolve()
+        self.done.set()
+
     def join(self, body):
         """Join mode: this computer doesn't hold the inventory; its window opens a hub that already runs on
         a NAS or another computer."""
         url, info = check_hub(body.get("address"))
         self.remote = {"url": url, "name": info.get("name") or PRODUCT, "id": info.get("id", "")}
         self.done.set()
+
+
+def restore_backup(archive, folder):
+    """Check every file's fingerprint and unpack the backup into folder (which must be new or empty)."""
+    from django.core.management.base import CommandError
+    from catalog.management.commands.inventory_restore import Command
+    try:
+        Command(stdout=io.StringIO()).handle(archive=Path(archive), directory=Path(folder))
+    except (CommandError, KeyError, OSError, ValueError, zipfile.BadZipFile) as problem:
+        log.warning("Restore of %s failed: %s", archive, problem)
+        raise ValueError(f"That backup couldn't be restored ({problem}). Try an older backup.") from None
 
 
 def hub_address(text):
@@ -498,7 +534,7 @@ def relay_launch(lock, state_file, command):
             ctypes.windll.user32.AllowSetForegroundWindow(ctypes.c_uint(pid))
     if not background.signal_instance(state_file, command):
         if command != "quit" or not lock.acquire():
-            log.warning("Could not contact the running Home Inventory process")
+            log.warning("Could not contact the running YourInventory process")
             return 1
         lock.close()
         return 0
@@ -567,7 +603,7 @@ class DesktopHub:
                     self.save_config(remote_hub=self.remote_hub)
                 else:
                     self.data_dir = str(self.setup.result)
-                    self.save_config(data_dir=self.data_dir)
+                    self.save_config(data_dir=self.data_dir, remote_hub=None)
             if self.stopping.is_set():
                 return
             if self.remote_hub:
@@ -591,7 +627,7 @@ class DesktopHub:
                 if "start_at_login" not in self.config:
                     self.save_config(start_at_login=True)
         except OSError:
-            log.exception("Could not register Home Inventory to start at login")
+            log.exception("Could not register YourInventory to start at login")
         try:
             self.awake.set_enabled(self.config.get("keep_awake", False) and not self.browser)
         except OSError:
@@ -637,16 +673,18 @@ class DesktopHub:
         yield "Phones and devices", "devices", self.ready, None
         if self.remote_hub:
             yield "Start when the computer starts", "login", self.ready and self.login is not None, starts_at_login
+            yield "Set up again…", "setup-again", self.ready, None
             yield f"Quit {PRODUCT}", "quit", True, None
             return
         yield f"Away from home: {connected[status()]}", "remote", self.ready, None
         yield "Start when the computer starts", "login", self.ready and self.login is not None, starts_at_login
         yield "Keep this computer awake", "awake", self.ready, self.config.get("keep_awake", False)
         yield "Open data folder", "folder", self.ready, None
+        yield "Set up again or restore a backup…", "setup-again", self.ready, None
         release = updates.available
         if release:
             yield f"Update available: {release.version}", "update", True, None
-        yield "Quit Home Inventory", "quit", True, None
+        yield "Quit YourInventory", "quit", True, None
 
     def hide_window(self):
         if not self.tray or self.stopping.is_set() or self.quitting:
@@ -725,8 +763,13 @@ class DesktopHub:
                 raise
         elif command == "closed-window" and not self.config.get("close_notice_shown"):
             place = "menu bar" if IS_MAC else "system tray"
-            self.tray.notify(f"Home Inventory is still running. Find it in the {place}.")
+            self.tray.notify(f"YourInventory is still running. Find it in the {place}.")
             self.save_config(close_notice_shown=True)
+        elif command == "setup-again":
+            # Quit, then start a fresh copy that shows the setup wizard. The current folder is untouched and
+            # stays the inventory until the wizard finishes with a new choice.
+            relaunch_after_quit("--reset")
+            return False
         elif command == "update":
             release = updates.available
             if release:
@@ -763,7 +806,7 @@ class DesktopHub:
                         self.window.destroy()
                     return
                 if command != "ready" and not self.browser:
-                    message_box("Home Inventory couldn't make that change. See app.log for details.")
+                    message_box("YourInventory couldn't make that change. See app.log for details.")
                 continue
             self.quitting = True
             if self.window:
@@ -774,7 +817,7 @@ class DesktopHub:
         self.quitting = False
         if self.browser:
             if not self.data_dir and not self.remote_hub:
-                self.setup = Setup(choose_folder=tk_choose_folder)
+                self.setup = Setup(choose_folder=tk_choose_folder, choose_file=tk_choose_file)
                 open_in_browser(self.setup.url)
             self.start_boot()
             try:
@@ -788,8 +831,14 @@ class DesktopHub:
             result = self.window.create_file_dialog(webview.FileDialog.FOLDER, directory=current)
             return result[0] if result else None
 
+        def choose_file(current):
+            start = current if Path(current).is_dir() else str(Path(current).parent)
+            result = self.window.create_file_dialog(webview.FileDialog.OPEN, directory=start,
+                                                    file_types=("YourInventory backup (*.zip)",))
+            return result[0] if result else None
+
         if not self.data_dir and not self.remote_hub:
-            self.setup = Setup(choose_folder=choose_folder)
+            self.setup = Setup(choose_folder=choose_folder, choose_file=choose_file)
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         self.window = webview.create_window(
@@ -833,7 +882,13 @@ def main():
     lock = background.InstanceLock(folder / "instance.lock")
     hidden = "--background" in sys.argv
     quit_only = "--quit" in sys.argv
-    if not lock.acquire():
+    if "--after-quit" in sys.argv:  # started by "Set up again": wait for the old copy to finish quitting
+        deadline = time.monotonic() + 30
+        while not lock.acquire():
+            if time.monotonic() > deadline:
+                return 1
+            time.sleep(0.25)
+    elif not lock.acquire():
         command = "quit" if quit_only else "background" if hidden else "show"
         result = relay_launch(lock, folder / "running.json", command)
         # The former owner may have exited during boot or teardown, before accepting Show.
@@ -848,6 +903,7 @@ def main():
         hub = DesktopHub(folder, hidden=hidden, browser="--browser" in sys.argv)
         if "--reset" in sys.argv and not hidden:
             hub.data_dir = None
+            hub.remote_hub = None
         if not hub.data_dir or not Path(hub.data_dir).is_dir():
             if hidden:
                 log.info("Background start skipped because the inventory folder is not set up or is unavailable")
@@ -865,6 +921,12 @@ def main():
         lock.close()
 
 
+def relaunch_after_quit(*arguments):
+    command = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).resolve())]
+    flags = {"creationflags": 0x00000008 | 0x00000200} if IS_WINDOWS else {"start_new_session": True}  # detached
+    subprocess.Popen([*command, *arguments, "--after-quit"], close_fds=True, **flags)
+
+
 def tk_choose_folder(current):
     """Folder picker for --browser runs, where there is no app window to own the dialog."""
     import tkinter
@@ -874,6 +936,19 @@ def tk_choose_folder(current):
     root.attributes("-topmost", True)
     try:
         return filedialog.askdirectory(initialdir=current, mustexist=False) or None
+    finally:
+        root.destroy()
+
+
+def tk_choose_file(current):
+    """Backup picker for --browser runs."""
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        return filedialog.askopenfilename(initialdir=current, filetypes=[("YourInventory backup", "*.zip")]) or None
     finally:
         root.destroy()
 
