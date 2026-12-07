@@ -34,10 +34,10 @@ class Branding(TestCase):
         base = {"house": "Ubery", "app_name": "", "accent": "#2B6CB0", "font": "serif", "sticker_base": ""}
         return self.client.post("/settings/branding/", {**base, **values})
 
-    def test_defaults_are_yewberry_and_add_no_theme_css(self):
+    def test_defaults_are_yourinventory_and_add_no_theme_css(self):
         self.client.force_login(self.member)
         page = self.client.get("/inventory/").content.decode()
-        self.assertIn("Yewberry Inventory", page)
+        self.assertIn("YourInventory", page)
         self.assertNotIn("<style>", page)
 
     def test_only_admins_can_change_branding(self):
