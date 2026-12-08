@@ -6,7 +6,7 @@ from datetime import timedelta
 from functools import wraps
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib.auth import get_user_model, login
 from django.utils.crypto import constant_time_compare
 from django.contrib.auth.decorators import login_required
@@ -28,13 +28,132 @@ from .intake import store_uploads,IntakeError
 from . import audit, branding
 from .labels import render_label, render_label_pdf, render_label_svg, render_plain_qr, label_art
 
+def in_phone_app(request):
+    """The YourInventory phone app adds HomeInventoryApp to its browser's user agent."""
+    return "HomeInventoryApp" in request.headers.get("User-Agent", "")
+
+
+def in_our_app(request):
+    """The phone app, or the desktop app joined to a hub elsewhere (YourInventoryDesktop): both stay signed in."""
+    agent = request.headers.get("User-Agent", "")
+    return "HomeInventoryApp" in agent or "YourInventoryDesktop" in agent
+
+
 class OwnerLogin(LoginView):
     form_class = SignInForm
 
     def form_valid(self, form):
+        from . import pairing
         response = super().form_valid(form)
+        if in_our_app(self.request):
+            # Signing in inside the phone or desktop app pairs that device, so it stays signed in.
+            device = pairing.pair(self.request, response, form.get_user())
+            audit.record(self.request, "Paired a device", target_type="device", label=device.name)
+            if in_phone_app(self.request):
+                handover = pairing.hand_to_app(self.request, device, self.request.build_absolute_uri(response.url))
+                for morsel in response.cookies.values():  # keep the session and device cookies
+                    handover.cookies[morsel.key] = morsel
+                return handover
+            return response
         self.request.session.set_expiry(None if self.request.is_secure() and self.request.POST.get("remember") else 0)
         return response
+
+
+class SignOut(LogoutView):
+    """Sign out. On a paired phone this also unpairs it, so it doesn't sign itself back in."""
+
+    def post(self, request, *args, **kwargs):
+        from . import pairing
+        device = pairing.device_for(request)
+        response = super().post(request, *args, **kwargs)
+        pairing.forget(request, response)
+        if device:
+            audit.record(None, "Signed out on a phone", user=device.user, target_type="device", label=device.name)
+        return response
+
+
+def pair_phone(request):
+    """/pair/?code=K7F3-Q9X2&device=Taneesh%27s%20iPhone: the phone app opens this after scanning a pairing
+    QR code. A good code signs this phone in as its person for good; it can only be used once."""
+    from . import pairing
+    code = request.GET.get("code") or request.POST.get("code") or ""
+    user = pairing.redeem(code)
+    if user is None:
+        response = render(request, "catalog/login.html", {
+            "form": SignInForm(request), "title": "Sign in", "next": "/",
+            "pair_error": "That pairing code has expired or was already used. Make a new one on the Phones and devices page, or sign in below."})
+        response.status_code = 400
+        return response
+    response = redirect("home")
+    device = pairing.pair(request, response, user, request.GET.get("device") or request.POST.get("device") or "")
+    audit.record(request, "Paired a phone", target_type="device", label=device.name)
+    if in_phone_app(request):
+        handover = pairing.hand_to_app(request, device, request.build_absolute_uri("/"))
+        for morsel in response.cookies.values():
+            handover.cookies[morsel.key] = morsel
+        return handover
+    return response
+
+
+@login_required
+def app_key(request):
+    """The phone app opens /pair/key/ when it has no key for this hub's saved copy yet (a phone paired
+    before saved copies existed). A paired phone gets one; anything else just goes home."""
+    from . import pairing
+    device = pairing.device_for(request)
+    if not in_phone_app(request) or device is None or device.user != request.user:
+        return redirect("home")
+    return pairing.hand_to_app(request, device, request.build_absolute_uri("/"))
+
+
+APP_ORIGINS = ("capacitor://localhost", "https://localhost", "http://localhost", "ionic://localhost")
+
+
+def snapshot(request):
+    """The phone app's saved copy: every item as plain data, for when the hub is asleep or out of reach.
+    Read with the app's own key (Authorization: Bearer), which only paired phones have."""
+    from . import pairing
+    from inventory_hub.server import read_hub
+    origin = request.headers.get("Origin", "")
+    cors = {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization",
+            "Access-Control-Allow-Methods": "GET", "Vary": "Origin"} if origin in APP_ORIGINS else {}
+    if request.method == "OPTIONS":
+        response = HttpResponse(status=204)
+    else:
+        device = pairing.device_for_key(request)
+        if device is None:
+            response = HttpResponse(json.dumps({"error": "Pair this phone again."}), status=401,
+                                    content_type="application/json")
+        else:
+            brand = branding.load(settings.DATA)
+            items = (Item.objects.filter(archived=False).select_related("location").prefetch_related("groups")
+                     .order_by("name"))
+            response = HttpResponse(json.dumps({
+                "id": read_hub(settings.DATA)["id"], "name": brand["app_name"], "house": brand["house"],
+                "accent": brand["accent"], "generated": timezone.now().isoformat(), "for": device.user.get_full_name() or device.user.username,
+                "items": [{
+                    "code": it.code, "name": it.name, "location": it.location.path if it.location else "",
+                    "groups": [g.name for g in it.groups.all()], "status": it.status, "category": it.category,
+                    "manufacturer": it.manufacturer, "model": it.model, "serial": it.serial, "notes": it.notes,
+                    "warranty_end": it.warranty_end.isoformat() if it.warranty_end else "",
+                    "service_due": it.service_due.isoformat() if it.service_due else "",
+                } for it in items],
+            }), content_type="application/json")
+            response["Cache-Control"] = "no-store"
+    for key, value in cors.items():
+        response[key] = value
+    return response
+
+
+def _pairing_qr(request, user):
+    """A one-time code for `user`'s phone, and a QR code holding it with this hub's addresses."""
+    from . import pairing
+    from inventory_hub.server import read_hub
+    code, expires = pairing.new_code(user, made_by=request.user)
+    addresses = _connect_addresses(request)
+    payload = {"hub": addresses[0] if addresses else f"{request.scheme}://{request.get_host()}",
+               "id": read_hub(settings.DATA)["id"], "remote": _remote_url(), "pair": code}
+    return {"code": code, "expires": expires, "qr": _qr_image(payload), "for": user}
 
 
 def page(request,template,**data):
@@ -126,7 +245,17 @@ def inventory(request):
     return page(request, "inventory", items=items.order_by(sort,"code"), groups=groups,
                 current_group=current_group, columns=columns,
                 sort=sort, chips=chips, q=q, show_archived=show_archived,
-                archived_count=Item.objects.filter(archived=True).count())
+                archived_count=Item.objects.filter(archived=True).count(),
+                welcome=_welcome(request) if not show_archived and not Item.objects.exists() else None)
+
+
+def _welcome(request):
+    """First steps for a brand-new inventory, shown until the first item is added."""
+    from inventory_hub.server import read_hub
+    admin = request.user.is_staff or request.user.is_superuser
+    hub = read_hub(settings.DATA)
+    return {"admin": admin, "desktop": settings.INVENTORY_DESKTOP, "folder": str(settings.DATA),
+            "backup_copy": hub.get("backup_copy") or ""}
 
 @login_required
 def edit_item(request,code=None):
@@ -437,6 +566,7 @@ def person(request, pk):
     myself = target == request.user
     role_locked = myself or target.is_superuser
     password_form = NewPasswordForm(user=target)
+    pairing_qr = None
     if request.method == "POST":
         op = request.POST.get("op")
         if op == "details":
@@ -462,17 +592,35 @@ def person(request, pk):
                 if myself:
                     from django.contrib.auth import update_session_auth_hash
                     update_session_auth_hash(request, target)
+                if not myself:
+                    from .pairing import revoke_all
+                    revoke_all(target)
                 record(request, "Set password", target=target)
                 messages.success(request, f"Password set for {target.get_full_name() or target.username}." + ("" if myself else " They are signed out everywhere until they use it."))
                 return redirect("person", pk=target.pk)
         if op in ("disable", "enable") and not myself and not target.is_superuser:
             target.is_active = op == "enable"
             target.save(update_fields=["is_active"])
+            if not target.is_active:
+                from .pairing import revoke_all
+                revoke_all(target)
             record(request, "Turned sign-in " + ("on" if target.is_active else "off"), target=target)
             messages.success(request, f"{target.get_full_name() or target.username} can {'now' if target.is_active else 'no longer'} sign in.")
             return redirect("person", pk=target.pk)
+        if op == "pair" and target.is_active:
+            pairing_qr = _pairing_qr(request, target)
+            record(request, "Made a phone pairing code", target=target)
+        if op == "unpair":
+            from .models import PairedDevice
+            device = PairedDevice.objects.filter(user=target, pk=request.POST.get("device"), revoked__isnull=True).first()
+            if device:
+                device.revoked = timezone.now()
+                device.save(update_fields=["revoked"])
+                record(request, "Removed a phone", target=target, changes={"Phone": [device.name, ""]})
+                messages.success(request, f"{device.name} is signed out.")
+            return redirect("person", pk=target.pk)
     from .models import Activity
-    return page(request, "person", title=target.get_full_name() or target.username, action_label="All people", action_url="/people/", action_icon="user", **describe_person(target),
+    return page(request, "person", title=target.get_full_name() or target.username, pairing=pairing_qr, devices=_devices_of(target), action_label="All people", action_url="/people/", action_icon="user", **describe_person(target),
                 myself=myself, role_locked=role_locked, password_form=password_form,
                 recent=Activity.objects.filter(user=target)[:15])
 
@@ -507,6 +655,20 @@ def brand_file(request, name):
     if not real.is_relative_to(settings.DATA.resolve()) or not real.is_file():
         raise Http404
     response = FileResponse(real.open("rb"), content_type=BRAND_FILES[name])
+    response["Cache-Control"] = "public, max-age=31536000, immutable" if request.GET.get("v") else "no-cache"
+    return response
+
+
+def brand_mark(request):
+    """The household's mark when no logo is uploaded: the default symbol in their accent colour, as the
+    page header shows it. The phone app lists homes with it (a fixed PNG would always be the default green)."""
+    accent = branding.palette(branding.load(settings.DATA)["accent"])[0]["--accent"]
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">'
+           f'<rect width="96" height="96" rx="22" fill="{accent}"/>'
+           '<g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" transform="translate(16 16) scale(.667)">'
+           '<path stroke-width="7" d="M32 8H20A12 12 0 0 0 8 20V32 M64 8H76A12 12 0 0 1 88 20V32 M88 64V76A12 12 0 0 1 76 88H64 M32 88H20A12 12 0 0 1 8 76V64"/>'
+           '<path stroke-width="10" d="M31 31L48 49L65 31 M48 49V69"/></g></svg>')
+    response = HttpResponse(svg, content_type="image/svg+xml")
     response["Cache-Control"] = "public, max-age=31536000, immutable" if request.GET.get("v") else "no-cache"
     return response
 
@@ -618,8 +780,9 @@ def hub_info(request):
     response = HttpResponse(json.dumps({
         "app": "home-inventory", "version": VERSION, "id": read_hub(settings.DATA)["id"],
         "name": brand["app_name"], "house": brand["house"], "accent": brand["accent"],
-        "logo": f"/brand/icon-192.png?v={version}" if version else "/static/catalog/brand/app-192.png",
+        "logo": f"/brand/icon-192.png?v={version}" if version else f"/brand/mark.svg?v={brand['accent'].lstrip('#')}",
         "onboarded": not needs_onboarding(),
+        "saved_copy": 1,  # /api/snapshot and /pair/key/ exist (phone app: keep a copy for when the hub is away)
         "remote": _remote_url(),
     }), content_type="application/json")
     return response
@@ -627,16 +790,23 @@ def hub_info(request):
 
 @admin_only
 def devices(request):
-    """Windows app: let phones and other computers on the home network use this inventory."""
+    """Let phones and other computers on the home network use this inventory. In the Windows app this
+    turns network access on and off; an always-on hub (NAS, Docker, Mac) is always on the network, so
+    the page just shows how to connect, with the QR code for the phone app."""
     from inventory_hub import runtime
     from inventory_hub.server import read_hub
     if not settings.INVENTORY_DESKTOP:
-        raise Http404
+        return _hub_devices(request)
     hub = read_hub(settings.DATA)
     owner = request.user
     form = NewPasswordForm(request.POST or None, user=owner)
     error = ""
-    if request.method == "POST" and not is_loopback(request):
+    pairing_qr = None
+    if request.method == "POST" and request.POST.get("op") == "pair":
+        form = NewPasswordForm(user=owner)
+        if hub.get("lan"):
+            pairing_qr = _pairing_qr(request, owner)
+    elif request.method == "POST" and not is_loopback(request):
         error = "Turn phone access on or off from the app on this computer."
     elif request.method == "POST":
         op = request.POST.get("op")
@@ -662,16 +832,54 @@ def devices(request):
             return redirect("devices")
     hub = read_hub(settings.DATA)
     addresses = runtime.lan_urls() if hub.get("lan") else []
-    qr = ""
-    if addresses:
-        import base64, io as _io, qrcode
-        stream = _io.BytesIO()
-        qrcode.make(json.dumps({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}), box_size=6,
-                    border=2).save(stream, format="PNG")
-        qr = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+    qr = _qr_image({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}) if addresses else ""
     return page(request, "devices", title="Phones and devices", on=bool(hub.get("lan")), addresses=addresses,
-                qr=qr, remote=_remote_url(), needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username)
+                qr=qr, remote=_remote_url(), needs_password=not owner.has_usable_password(), form=form, error=error, username=owner.username,
+                pairing=pairing_qr, my_devices=_devices_of(owner))
 
+
+
+def _connect_addresses(request):
+    """Addresses a phone on this network can use. On an always-on hub, the address this browser is using
+    comes first (inside Docker the hub can't see the NAS's own address); then the hub's own."""
+    import ipaddress
+    from inventory_hub import runtime
+    from inventory_hub.server import read_hub
+    if settings.INVENTORY_DESKTOP:
+        return runtime.lan_urls() if read_hub(settings.DATA).get("lan") else []
+    addresses = []
+    host = request.get_host().rsplit(":", 1)[0].strip("[]")
+    try:
+        local = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        local = host == "localhost"
+    if not local and not request.is_secure():
+        addresses.append(f"http://{request.get_host()}")
+    return addresses + [url for url in runtime.lan_urls() if url not in addresses]
+
+
+def _qr_image(payload):
+    import base64, io as _io, qrcode
+    stream = _io.BytesIO()
+    qrcode.make(json.dumps(payload), box_size=6, border=2).save(stream, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+
+
+def _hub_devices(request):
+    """Devices page for an always-on hub (NAS, Docker, Mac): always on the network, so it shows how to connect."""
+    from inventory_hub.server import read_hub
+    hub = read_hub(settings.DATA)
+    addresses = _connect_addresses(request)
+    qr = _qr_image({"hub": addresses[0], "id": hub["id"], "remote": _remote_url()}) if addresses else ""
+    pairing_qr = _pairing_qr(request, request.user) if request.method == "POST" and request.POST.get("op") == "pair" else None
+    return page(request, "devices", title="Phones and devices", on=True, always_on=True, addresses=addresses,
+                qr=qr, remote=_remote_url(), needs_password=False, form=None, error="", username=request.user.username,
+                pairing=pairing_qr, my_devices=_devices_of(request.user))
+
+
+def _devices_of(user):
+    from .models import PairedDevice
+    return PairedDevice.objects.filter(user=user, revoked__isnull=True)
 
 
 # ---------- Help ----------
@@ -693,7 +901,7 @@ def help_page(request, slug):
 
 
 
-# ---------- Away from home (Home Inventory Cloud) ----------
+# ---------- Away from home (YourInventory Cloud) ----------
 
 def _remote_url():
     """The hub's HTTPS address when Away from home is on, else ""."""
@@ -712,7 +920,7 @@ def _may_change_remote(request):
 
 @admin_only
 def remote_access(request):
-    """Link the hub to a Home Inventory Cloud account and turn its HTTPS address on or off."""
+    """Link the hub to a YourInventory Cloud account and turn its HTTPS address on or off."""
     from inventory_hub import cloud
     error = ""
     if request.method == "POST":
@@ -740,8 +948,8 @@ def remote_access(request):
                     return redirect("remote_access")
                 if op == "forget":
                     cloud.forget(settings.DATA)
-                    audit.record(request, "unlinked Home Inventory Cloud", target_type="hub", label=label)
-                    messages.success(request, "This inventory is no longer linked to a Home Inventory Cloud account.")
+                    audit.record(request, "unlinked YourInventory Cloud", target_type="hub", label=label)
+                    messages.success(request, "This inventory is no longer linked to a YourInventory Cloud account.")
                     return redirect("remote_access")
             except cloud.CloudError as problem:
                 error = str(problem)

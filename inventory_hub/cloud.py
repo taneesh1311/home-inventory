@@ -180,6 +180,7 @@ class Tunnel:
 
     def __init__(self):
         self.process = None
+        self.process_lock = threading.Lock()
         self.thread = None
         self.stopping = threading.Event()
         self.connected = False
@@ -198,7 +199,8 @@ class Tunnel:
 
     def stop(self):
         self.stopping.set()
-        process = self.process
+        with self.process_lock:
+            process = self.process
         if process and process.poll() is None:
             process.terminate()
             try:
@@ -220,12 +222,15 @@ class Tunnel:
                 continue
             started = time.monotonic()
             try:
-                self.process = subprocess.Popen(
-                    [program, "tunnel", "--no-autoupdate", "run"],
-                    env={**os.environ, "TUNNEL_TOKEN": token},        # never on the command line
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, encoding="utf-8", errors="replace",
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                with self.process_lock:
+                    if self.stopping.is_set():
+                        break
+                    self.process = subprocess.Popen(
+                        [program, "tunnel", "--no-autoupdate", "run"],
+                        env={**os.environ, "TUNNEL_TOKEN": token},        # never on the command line
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, encoding="utf-8", errors="replace",
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 self.problem = ""
                 for line in self.process.stdout:
                     if "Registered tunnel connection" in line:

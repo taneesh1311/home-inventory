@@ -1,0 +1,31 @@
+{% comment %}First steps for a new, empty inventory. Disappears once the first item exists.{% endcomment %}
+<section class="welcome stack" aria-labelledby="welcome-title">
+  <h2 id="welcome-title">Welcome to {{ brand.app_name }}</h2>
+  <p class="meta">Three things to do first. This list goes away when you add your first item.</p>
+  <ol class="welcome-steps">
+    <li>
+      <h3>Add your first item</h3>
+      <p>Start with something that matters: the boiler, the TV or the laptop. Add its invoice and warranty end date and the dashboard will remind you before it runs out.</p>
+      <a class="btn primary" href="/items/new/">Add your first item</a>
+    </li>
+    {% if welcome.admin %}
+    <li>
+      <h3>Connect your phone</h3>
+      <p>Install the <strong>YourInventory</strong> app on your phone{% if welcome.desktop %}, keep this computer switched on and on the same Wi-Fi{% endif %}, then scan the pairing code on the <strong>Phones and devices</strong> page. Each person gets their own sign-in.</p>
+      <a class="btn secondary" href="/settings/devices/">Phones and devices</a>
+      <a class="btn secondary" href="https://github.com/taneesh1311/home-inventory/releases" target="_blank" rel="noopener">Get the phone app</a>
+    </li>
+    <li>
+      <h3>Know where your data is</h3>
+      {% if welcome.desktop %}
+      <p>Everything is in one folder on this computer: <code>{{ welcome.folder }}</code>. A backup is made there every day, in <code>Backups</code>.</p>
+      {% if welcome.backup_copy %}<p>Each backup is also copied to <code>{{ welcome.backup_copy }}</code>.</p>{% else %}<p><strong>Tip:</strong> copy the <code>Backups</code> folder to a USB drive or cloud storage now and then, so a broken computer doesn't take your inventory with it.</p>{% endif %}
+      {% else %}
+      <p>Everything is in this hub's data folder (<code>/data</code> in Docker), with a backup made every day. Copy backups off the NAS now and then.</p>
+      {% endif %}
+      <a class="btn secondary" href="/help/backups/">About backups</a>
+    </li>
+    {% endif %}
+  </ol>
+  <p class="meta">Stuck? <a href="/help/getting-started/">Read Getting started</a>.</p>
+</section>

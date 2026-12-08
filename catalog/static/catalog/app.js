@@ -661,16 +661,65 @@ if ('desktop' in document.documentElement.dataset) {
   }, true);
 }
 
-// Inside the Home Inventory phone app: a button back to the app's list of homes.
+// Inside the YourInventory phone app: a way back to the app's list of homes. Signing out goes back there
+// too, instead of leaving the phone on this hub's sign-in page.
 if (/HomeInventoryApp/.test(navigator.userAgent)) {
+  const appHome = (/Android/.test(navigator.userAgent) ? 'https://localhost/' : 'capacitor://localhost/') + '?switch=1';
   const bar = document.querySelector('.bar-actions');
   if (bar) {
     const home = document.createElement('a');
-    home.className = 'icon-btn';
-    home.href = (/Android/.test(navigator.userAgent) ? 'https://localhost/' : 'capacitor://localhost/') + '?switch=1';
+    home.className = 'icon-btn switch-home';
+    home.href = appHome;
     home.title = 'Switch home';
     home.setAttribute('aria-label', 'Switch home');
     home.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7 M5 10v10h14V10 M10 20v-6h4v6"/></svg>';
     bar.prepend(home);
+  }
+  document.addEventListener('submit', e => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('form.signout')) return;
+    e.preventDefault();
+    fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin', redirect: 'manual' })
+      .catch(() => {})
+      .finally(() => { location.href = appHome; });
+  }, true);
+  const login = document.querySelector('.login');
+  if (login) {
+    const back = document.createElement('a');
+    back.className = 'switch-home-link';
+    back.href = appHome;
+    back.textContent = 'Choose a different home';
+    login.append(back);
+  }
+}
+
+// Phones: the header's buttons fold into a Menu with a word on each, so none run off the screen.
+// Quick find stays in the bar. Wider screens keep the row of icons (style.css).
+{
+  const bar = document.querySelector('.bar-actions');
+  if (bar) {
+    const menu = document.createElement('div');
+    menu.className = 'bar-menu';
+    menu.id = 'bar-menu';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'icon-btn menu-toggle';
+    toggle.setAttribute('aria-label', 'Menu');
+    toggle.setAttribute('aria-controls', 'bar-menu');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+    for (const el of [...bar.children]) {
+      if (el.classList.contains('cmdk-hint')) continue;
+      menu.append(el);
+      const target = el.matches('form') ? el.querySelector('button') : el;
+      if (!target) continue;
+      const word = el.classList.contains('theme-toggle') ? 'Light or dark' : target.getAttribute('aria-label') || target.title;
+      if (word) target.append(Object.assign(document.createElement('span'), { className: 'menu-label', textContent: word }));
+    }
+    bar.append(toggle, menu);
+    const show = open => { menu.classList.toggle('open', open); toggle.setAttribute('aria-expanded', String(open)); };
+    toggle.addEventListener('click', e => { e.stopPropagation(); show(!menu.classList.contains('open')); });
+    document.addEventListener('click', e => { if (!menu.contains(e.target)) show(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { show(false); toggle.focus(); } });
   }
 }

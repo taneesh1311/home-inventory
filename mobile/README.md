@@ -1,4 +1,4 @@
-# Home Inventory phone app (iPhone and Android)
+# YourInventory phone app (iPhone and Android)
 
 One codebase ([Capacitor](https://capacitorjs.com)) for both phones. The app's own screen is small: it finds the household's hub, remembers it, and opens it. Everything after that is the hub's own pages, so the app looks exactly like the computer version, with the household's name, logo and colours.
 
@@ -9,7 +9,7 @@ How it finds the hub:
 
 The app reopens the last home on launch. Inside a home, the extra house-shaped button in the top bar goes back to the list (**Switch home**). If a hub gets a new address from the router, the app follows it automatically when it sees the hub on the Wi-Fi again.
 
-Away from home: once the hub has it turned on, the app remembers the hub's HTTPS address and uses it whenever the home Wi-Fi isn't reachable. The **Sign in** option (find your homes with a Home Inventory Cloud account) appears once `CLOUD` in `www/app.js` is set to the service's address: see [../cloud/README.md](../cloud/README.md).
+Away from home: once the hub has it turned on, the app remembers the hub's HTTPS address and uses it whenever the home Wi-Fi isn't reachable. The **Sign in** option (find your homes with a YourInventory Cloud account) appears once `CLOUD` in `www/app.js` is set to the service's address: see [../cloud/README.md](../cloud/README.md).
 
 ## Layout
 
@@ -28,13 +28,15 @@ After changing anything in `www/` or the config, run `npx cap sync`.
 
 One-off setup on the Mac mini:
 1. Install **Xcode** from the Mac App Store, open it once, and let it install its components.
-2. Install Node.js 22 or newer (from nodejs.org, or `brew install node`).
+2. Install Node.js 22 or newer (from nodejs.org, or `brew install node`), and CocoaPods (`brew install cocoapods`).
 3. Xcode → Settings → **Accounts** → add your Apple ID (the one with the Developer membership).
 4. Clone the repository and run, in `mobile/`:
    ```sh
    npm install
    npm run ios        # syncs and opens the project in Xcode
    ```
+
+   The iOS project uses **CocoaPods**, not Swift Package Manager, because the QR scanner plugin (Google ML Kit) only ships as a pod. Always open `ios/App/App.xcworkspace`, never `App.xcodeproj` (`npm run ios` opens the right one). If `pod install` fails with a Unicode/encoding error, run it with `LANG=en_US.UTF-8`.
 
 Then each time:
 1. Plug the iPhone in with a cable and unlock it. Tap **Trust** if asked.
@@ -64,6 +66,6 @@ npm run android    # syncs and opens the project in Android Studio
 
 ## Known limits (for now)
 
-- **Plain HTTP on the home network.** A hub on a LAN address can't get a trusted certificate, so the app allows `http://` (iOS `NSAllowsArbitraryLoads`, Android cleartext). Home Inventory Cloud will give every hub an HTTPS address; tighten these settings then, before an App Store release.
+- **Plain HTTP on the home network.** A hub on a LAN address can't get a trusted certificate, so the app allows `http://` (iOS `NSAllowsArbitraryLoads`, Android cleartext). YourInventory Cloud will give every hub an HTTPS address; tighten these settings then, before an App Store release.
 - **Links open inside the app.** `allowNavigation` is `*` because a home hub can be at any address. Tighten it to the cloud hub domain once that exists.
 - **Scanning stickers inside the hub's pages** uses the browser camera, which phones only allow on HTTPS. Until the hub has HTTPS, that scanner won't open in the app; a native scanner button inside the hub pages is the next step.

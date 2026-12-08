@@ -86,6 +86,6 @@ class EchoUiTests(TestCase):
     def test_pages_use_brand_assets_and_keep_scan_and_sign_out(self):
         response = self.client.get("/inventory/")
         for text in ('href="/manifest.webmanifest"', "catalog/brand/apple-touch-icon.png",
-                     'href="/scan/"', 'action="/logout/"', "Yewberry Inventory"):
+                     'href="/scan/"', 'action="/logout/"', "YourInventory"):
             self.assertContains(response, text)
         self.assertContains(self.client.get("/sw.js"), "brand/manifest.webmanifest")

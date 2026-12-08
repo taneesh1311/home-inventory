@@ -1,7 +1,7 @@
 # PyInstaller build for the desktop app. Run desktop\build.ps1 (Windows) or desktop/build-mac.sh (Mac)
 # rather than calling this directly.
-#   Windows: dist\Home Inventory\Home Inventory.exe   (Inno Setup then makes the Setup.exe)
-#   Mac:     dist/Home Inventory.app                    (build-mac.sh then makes the .dmg)
+#   Windows: dist\YourInventory\YourInventory.exe   (Inno Setup then makes the Setup.exe)
+#   Mac:     dist/YourInventory.app                    (build-mac.sh then makes the .dmg)
 import re
 import sys
 from pathlib import Path
@@ -28,6 +28,8 @@ hidden = (collect_submodules("catalog", filter=lambda name: ".test_" not in name
           + ["whitenoise.middleware", "pypdf", "pypdfium2", "pillow_heif", "zxingcpp", "qrcode", "waitress", "ifaddr"])
 if mac:
     hidden += ["webview.platforms.cocoa"]
+elif sys.platform == "win32":
+    hidden += ["pystray._win32"]
 cloud_url = root / "inventory_hub" / "cloud_url.txt"  # Away from home service address, written by CI
 if cloud_url.is_file():
     datas.append((str(cloud_url), "inventory_hub"))
@@ -37,25 +39,26 @@ if tools.is_dir():
 
 tests = ["catalog.test_labels", "catalog.test_people", "catalog.test_redesign", "catalog.test_studio",
          "catalog.test_workflow", "catalog.test_branding", "catalog.test_hub", "catalog.test_cloud",
-         "catalog.test_help"]
+         "catalog.test_help", "catalog.test_desktop"]
 a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root)], datas=datas, hiddenimports=hidden,
              excludes=["gunicorn", "tkinter", "matplotlib", "numpy.tests", "IPython", *tests], noarchive=False)
 pyz = PYZ(a.pure)
 # On a Mac PyInstaller turns the 1024 px PNG into an .icns.
 icon = (root / "catalog" / "static" / "catalog" / "brand" / "app-1024.png") if mac else (root / "desktop" / "assets" / "app.ico")
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Home Inventory", icon=str(icon), console=False,
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="YourInventory", icon=str(icon), console=False,
           **({} if mac else {"version": str(root / "desktop" / "version.txt")}))
-coll = COLLECT(exe, a.binaries, a.datas, name="Home Inventory")
+coll = COLLECT(exe, a.binaries, a.datas, name="YourInventory")
 
 if mac:
     app = BUNDLE(
-        coll, name="Home Inventory.app", icon=str(icon), bundle_identifier="com.homeinventory.desktop",
+        coll, name="YourInventory.app", icon=str(icon), bundle_identifier="com.homeinventory.desktop",
         version=version,
         info_plist={
-            "CFBundleDisplayName": "Home Inventory",
+            "CFBundleDisplayName": "YourInventory",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": version,
             "LSMinimumSystemVersion": "12.0",
+            "LSUIElement": True,  # the launcher restores Dock presence when the window opens
             "LSApplicationCategoryType": "public.app-category.productivity",
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "Copyright © 2026",

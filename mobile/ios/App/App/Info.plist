@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Home Inventory</string>
+        <string>YourInventory</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -69,7 +69,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the QR code on your hub and the stickers on your things.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Find and connect to the Home Inventory hub on your home network.</string>
+	<string>Find and connect to the YourInventory hub on your home network.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_home-inventory._tcp</string>

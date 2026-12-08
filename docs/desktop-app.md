@@ -1,19 +1,21 @@
-# Home Inventory for Windows and Mac
+# YourInventory for Windows and Mac
 
 The desktop app is the **same Django app** as the NAS (same pages, look and behaviour), packaged so anyone can install it on a Windows 10/11 PC or a Mac (macOS 12 or newer, Apple Silicon or Intel) and run it without Docker, a NAS, an account or a password. Each household chooses its own name, logo, colour and font, and its own folder for the data.
 
 ## What the person installing it sees
 
-1. **Windows:** they run `HomeInventory-Setup-<version>.exe`. It installs for that Windows user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Home Inventory`, and adds a Start-menu entry and an optional desktop shortcut.
-   **Mac:** they open `HomeInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) and drag **Home Inventory** to Applications. Until builds are signed with a Developer ID, the first launch is blocked: open **System Settings → Privacy & Security** and press **Open Anyway** (once).
+1. **Windows:** they run `YourInventory-Setup-<version>.exe`. It installs for that Windows user only (no admin prompt) into `%LOCALAPPDATA%\Programs\YourInventory`, and adds a Start-menu entry and an optional desktop shortcut.
+   **Mac:** they open `YourInventory-<version>-arm64.dmg` (Apple Silicon) or `-x86_64.dmg` (Intel) and drag **YourInventory** to Applications. Until builds are signed with a Developer ID, the first launch is blocked: open **System Settings → Privacy & Security** and press **Open Anyway** (once).
 2. On first launch a four-step setup opens in the app window, with a live preview on the right:
    - **Name**: house or family name (e.g. "Ubery"). The app name fills in as "Ubery Inventory" and can be changed.
    - **Logo** (optional): upload a PNG, JPEG or WebP. Guidance shown: square, transparent background, **at least 512 × 512 px, 1024 × 1024 ideal**, under 8 MB, simple enough to read at 16 px. The app trims empty edges, centres it on a square and makes every icon size (16, 32, 48, 180, 192, 512 px and a `.ico`).
    - **Colour and font**: eight presets or any colour; the app builds matching light and dark themes from it and adjusts the shades so text stays readable. Eight fonts that ship with Windows (with iPhone/Mac fallbacks).
    - **Folder**: defaults to `Documents\<App name>` (the real Documents folder, even when OneDrive has moved it), changeable with Browse.
-3. The app opens, already signed in. Closing the window stops it.
+3. The app opens, already signed in. Closing the window hides it. The hub, phone connections and backups keep running. The Windows system tray or Mac menu bar icon reopens the window and provides **Quit YourInventory** to stop the hub.
 
 Everything from setup can be changed later on the **Branding** page (paint-palette icon in the header), which also shows the data folder and has an **Open in File Explorer** button.
+
+The tray or menu bar also opens **Phones and devices**, shows the **Away from home** connection status and opens the inventory folder. **Start when the computer starts** launches the hub without showing a window after you sign in to Windows or macOS. Windows Setup enables it by default, with an option to skip. Mac enables it after setup once you have moved the app to Applications. **Keep this computer awake** is off by default. Windows prevents idle sleep while plugged in, and macOS prevents idle sleep while enabled. The display can still sleep. Available updates appear in the menu and in the desktop admin window, with a link to GitHub Releases.
 
 ## The household's folder
 
@@ -41,7 +43,7 @@ This is the same layout as the NAS's `/data`, with friendlier folder names (`ori
 | Branding | `catalog/branding.py`, `templates/catalog/branding.html` | Shared with the NAS. Reads/writes `branding.json`, makes icons from the logo, builds the colour palette, and injects it into every page. |
 | Sign-in | `desktop_enter` view in `catalog/views.py` | The launcher makes a random token each launch and opens `/_desktop/enter/?t=<token>`, which signs in the household's owner account (created automatically, with no password). The NAS never accepts this, because `INVENTORY_DESKTOP` is off there. |
 | Settings | `config/settings.py` | `INVENTORY_DESKTOP=1` turns on desktop mode: friendly folder names, Backups inside the data folder, People and Sign out hidden in the window (phones get them once Devices is on). |
-| Packaging | `desktop/HomeInventory.spec`, `desktop/build.ps1`, `desktop/installer.iss` | PyInstaller bundles Python and everything into `dist\Home Inventory\` (about 110 MB). Inno Setup turns that into a single Setup.exe. |
+| Packaging | `desktop/HomeInventory.spec`, `desktop/build.ps1`, `desktop/installer.iss` | PyInstaller bundles Python and everything into `dist\YourInventory\` (about 110 MB). Inno Setup turns that into a single Setup.exe. |
 
 Privacy: until **Devices** is turned on, the app's web server listens only on `127.0.0.1`, so other devices on the network cannot reach it. Django's host check, CSRF protection and the launch token (accepted only from this PC) stop other programs and web pages on the same PC from using it. With Devices on, the home network gets the normal sign-in page, the same as a NAS hub. Windows asks once whether to allow the app on networks: choose **Private networks** only.
 
@@ -53,9 +55,9 @@ From the repo root on Windows:
 powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 ```
 
-It creates `.venv-desktop` (Python 3.13) if needed, installs `requirements-desktop.txt`, runs the test suite, builds `dist\Home Inventory\Home Inventory.exe`, and, if **Inno Setup 6** is installed, `dist\HomeInventory-Setup-<version>.exe`. Bump the version in `desktop/installer.iss` and `desktop/version.txt` for each release.
+It creates `.venv-desktop` (Python 3.13) if needed, installs `requirements-desktop.txt`, runs the test suite, builds `dist\YourInventory\YourInventory.exe`, and, if **Inno Setup 6** is installed, `dist\YourInventory-Setup-<version>.exe`. Bump the version in `inventory_hub/__init__.py`, `desktop/installer.iss` and `desktop/version.txt` for each release.
 
-To try it without installing, run `dist\Home Inventory\Home Inventory.exe`. For development: `.venv-desktop\Scripts\python desktop\launcher.py` (add `--browser` to use your normal browser, `--reset` to run setup again).
+For CI installers, dispatch the Windows workflow on your branch and download the installer artifact. To try it without installing, run `dist\YourInventory\YourInventory.exe`. For development: `.venv-desktop\Scripts\python desktop\launcher.py` (add `--browser` to use your normal browser, `--reset` to run setup again).
 
 ## The Mac app
 
@@ -67,10 +69,10 @@ The same launcher, spec and pages; only the packaging differs.
 | App settings and log | `%APPDATA%\HomeInventory` | `~/Library/Application Support/HomeInventory` |
 | Default data folder | `Documents\<App name>` | `~/Documents/<App name>` |
 | Package | `Setup.exe` (Inno Setup) | `.app` in a drag-to-Applications `.dmg` |
-| Build | `desktopuild.ps1` | `desktop/build-mac.sh` (on a Mac) |
+| Build | `desktop\build.ps1` | `desktop/build-mac.sh` (on a Mac) |
 | OCR for photos | Tesseract if installed | Tesseract from Homebrew (`brew install tesseract`) if installed |
 
-**Building on the Mac mini:** install Python 3.13 (python.org installer or `brew install python@3.13`), then run `desktop/build-mac.sh`. Output: `dist/Home Inventory.app` and `dist/HomeInventory-<version>-<arch>.dmg`. GitHub Actions builds both Apple Silicon and Intel `.dmg` files on every version tag (`.github/workflows/mac.yml`).
+**Building on the Mac mini:** install Python 3.13 (python.org installer or `brew install python@3.13`), then run `desktop/build-mac.sh`. Output: `dist/YourInventory.app` and `dist/YourInventory-<version>-<arch>.dmg`. GitHub Actions builds both Apple Silicon and Intel `.dmg` files on every version tag (`.github/workflows/mac.yml`).
 
 **Signing and notarizing** (removes the Open Anyway step) uses the Apple Developer membership:
 1. In Xcode → Settings → Accounts → Manage Certificates, create a **Developer ID Application** certificate.
@@ -79,7 +81,7 @@ The same launcher, spec and pages; only the packaging differs.
 
 **macOS prompts:** turning on **Devices** may ask to allow incoming network connections and access to the local network. Allow both, or phones can't connect.
 
-**Not yet checked on a real Mac:** the build is set up and tested in CI, but the window, folder picker, Finder button and Devices switch still need a first run on the Mac mini.
+See the [Mac handoff](mac-background-hub-handoff.md) for build commands and the checks that need a Mac desktop session.
 
 ## Differences from the NAS, and known gaps
 

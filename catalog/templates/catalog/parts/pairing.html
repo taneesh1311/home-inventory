@@ -1,0 +1,25 @@
+{% comment %}A phone's one-time pairing code: scan it in the YourInventory app, or type it there. {% endcomment %}
+<section class="panel stack" aria-labelledby="pair-title">
+  <h2 id="pair-title">{% if who and who != user %}Set up {{ who.first_name|default:who.username }}'s phone{% else %}Pair your phone{% endif %}</h2>
+  {% if pairing %}
+  <div class="devices-pair">
+    <img class="devices-qr" src="{{ pairing.qr }}" alt="Pairing code for the phone app">
+    <ol class="devices-steps">
+      <li>Open the <strong>YourInventory</strong> app and tap <strong>Scan the QR code</strong>.</li>
+      <li>Point it at this code. The phone opens {{ brand.app_name }} signed in as <strong>{{ pairing.for.first_name|default:pairing.for.username }}</strong> and stays signed in.</li>
+      <li>Or type <strong class="code pair-code">{{ pairing.code }}</strong> under <em>Type an address instead</em>.</li>
+    </ol>
+  </div>
+  <p class="meta">Works once, until {{ pairing.expires|time:"H:i" }}. Anyone who scans it is signed in as {{ pairing.for.first_name|default:pairing.for.username }}, so only show it to them.</p>
+  {% else %}
+  <p>A one-time code signs a phone in{% if who and who != user %} as {{ who.first_name|default:who.username }}{% endif %} without typing a password. It stays signed in until it's removed here or signs out.</p>
+  <form method="post">{% csrf_token %}<button class="btn secondary" name="op" value="pair">Show a pairing code</button></form>
+  {% endif %}
+  {% if phones %}
+  <h3 class="meta">Phones signed in{% if who and who != user %} as {{ who.first_name|default:who.username }}{% endif %}</h3>
+  <ul class="devices-list">{% for d in phones %}
+    <li><span><strong>{{ d.name }}</strong> <small>paired {{ d.created|date:"j M Y" }}{% if d.last_seen %}, last used {{ d.last_seen|timesince }} ago{% endif %}</small></span>
+    {% if who %}<form method="post">{% csrf_token %}<input type="hidden" name="op" value="unpair"><input type="hidden" name="device" value="{{ d.pk }}"><button class="btn secondary">Remove</button></form>{% endif %}</li>
+  {% endfor %}</ul>
+  {% endif %}
+</section>

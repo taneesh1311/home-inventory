@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Home Inventory</title>
+<title>YourInventory</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<main id="home">
   <header>
-    <img src="icon.png" alt="" width="40" height="40">
-    <div><p class="eyebrow">Home Inventory</p><h1>Your homes</h1></div>
+    <img class="mark" src="icon.png" alt="" width="44" height="44">
+    <div><p class="eyebrow">YourInventory</p><h1>Your homes</h1></div>
   </header>
 
   <p id="status" class="status" role="status" hidden></p>
@@ -23,7 +23,7 @@
   <section>
     <h2>On this Wi-Fi</h2>
     <ul id="found" class="hubs"></ul>
-    <p id="searching" class="muted">Looking for Home Inventory on your network…</p>
+    <p id="searching" class="muted">Looking for your hub on this Wi-Fi…</p>
   </section>
 
   <section class="actions">
@@ -31,15 +31,17 @@
     <details>
       <summary>Type an address instead</summary>
       <form id="manual">
-        <label for="address">Address shown on the hub's Devices page</label>
+        <label for="address">Address shown on the hub's Phones and devices page</label>
         <input id="address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.50:8381">
+        <label for="pair-code">Pairing code (optional, from Phones and devices)</label>
+        <input id="pair-code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="K7F3-Q9X2" maxlength="9">
         <button type="submit">Connect</button>
       </form>
     </details>
     <details id="cloud-section" hidden>
       <summary>Away from home? Sign in</summary>
       <form id="cloud">
-        <label for="cloud-email">Home Inventory Cloud email</label>
+        <label for="cloud-email">YourInventory Cloud email</label>
         <input id="cloud-email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
         <label for="cloud-password">Password</label>
         <input id="cloud-password" type="password" autocomplete="current-password" required>
@@ -48,7 +50,15 @@
     </details>
   </section>
 
-  <p class="muted small">The hub is the computer or NAS that runs Home Inventory. On it, open <strong>Devices</strong> to show the QR code. Once <strong>Away from home</strong> is on there, this phone reaches it from anywhere.</p>
+  <p class="muted small">The hub is the computer or NAS that runs YourInventory. On it, open ☰ then <strong>Phones and devices</strong> to show the QR code. Once <strong>Away from home</strong> is on there, this phone reaches it from anywhere.</p>
+</main>
+<main id="copy" hidden>
+  <button id="copy-back" type="button" class="secondary back">‹ Your homes</button>
+  <h1 id="copy-name"></h1>
+  <p id="copy-when" class="muted"></p>
+  <input id="copy-search" type="search" placeholder="Search name, room, group or label number" autocomplete="off" aria-label="Search the saved copy">
+  <p id="copy-count" class="muted small"></p>
+  <div id="copy-list"></div>
 </main>
 <script src="app.js"></script>
 </body>

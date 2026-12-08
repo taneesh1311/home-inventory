@@ -16,8 +16,8 @@
   </nav>{% if current_group and not show_archived %}<form class="delete-group" method="post" action="{% url 'delete_group' %}" onsubmit="return confirm('Delete the {{ current_group|escapejs }} group? Items in it stay in your inventory.')">{% csrf_token %}<input type="hidden" name="group" value="{{ current_group }}"><button class="text">Delete the {{ current_group }} group</button></form>{% endif %}</div>
   <section class="table-panel" aria-label="Inventory results">
   {% if chips %}<div class="chips">{% for value,href in chips %}<a class="chip" href="{{ href }}" aria-label="Remove {{ value }} filter">{{ value }} ×</a>{% endfor %}</div>{% endif %}
-  {% include 'catalog/parts/table.html' with caption="Inventory" body="catalog/parts/item_rows.html" %}
-  {% if not items %}{% if show_archived %}{% include 'catalog/parts/empty.html' with message="No archived items" href="/inventory/" label="Back to all items" %}{% elif q or current_group or chips %}{% include 'catalog/parts/empty.html' with message="No items found" href="/inventory/" label="Show all items" %}{% else %}{% include 'catalog/parts/empty.html' with message="Your inventory is empty" href="/items/new/" label="Add your first item" %}{% endif %}{% endif %}
+  {% if welcome %}{% include 'catalog/parts/welcome.html' %}{% else %}{% include 'catalog/parts/table.html' with caption="Inventory" body="catalog/parts/item_rows.html" %}
+  {% if not items %}{% if show_archived %}{% include 'catalog/parts/empty.html' with message="No archived items" href="/inventory/" label="Back to all items" %}{% elif q or current_group or chips %}{% include 'catalog/parts/empty.html' with message="No items found" href="/inventory/" label="Show all items" %}{% else %}{% include 'catalog/parts/empty.html' with message="Your inventory is empty" href="/items/new/" label="Add your first item" %}{% endif %}{% endif %}{% endif %}
 </section>
 </div>
 {% endblock %}

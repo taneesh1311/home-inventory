@@ -1041,3 +1041,38 @@ label.check{display:flex;gap:8px;align-items:center;margin-top:8px}
 .public-page{padding:max(24px,env(safe-area-inset-top)) var(--space-4) var(--space-8)}
 .public-page .content{max-width:1100px;margin:0 auto}
 .help-nav-back{color:var(--muted);font-size:14px;margin-bottom:var(--space-2)}
+
+/* Header Menu (app.js): on phones the bar's buttons fold into a dropdown with a word on each.
+   Wider screens keep the row of icons; the words stay for screen readers only. */
+.house-bar .menu-toggle{display:none!important}
+.bar-menu{display:contents}
+.bar-menu .menu-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.switch-home-link{display:block;text-align:center;margin-top:var(--space-3);color:var(--muted)}
+@media (max-width:767px){
+  .house-bar-inner{position:relative}
+  .house-bar .menu-toggle{display:inline-grid!important}
+  .bar-menu{display:none;position:absolute;top:calc(100% - 6px);right:var(--page);z-index:30;min-width:240px;max-width:calc(100vw - 2 * var(--page));padding:6px;flex-direction:column;align-items:stretch;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 14px 36px #0004}
+  .bar-menu.open{display:flex}
+  .bar-menu .signout{display:block}
+  .bar-menu .menu-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-weight:500}
+  .house-bar .bar-menu .icon-btn,.house-bar .bar-menu .theme-toggle{width:100%!important;height:48px!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:14px;padding:0 12px!important;border:0!important;border-radius:10px!important;background:transparent!important;color:var(--ink)!important;font:inherit;text-decoration:none}
+  .house-bar .bar-menu .icon-btn:hover,.house-bar .bar-menu .theme-toggle:hover{background:var(--hover)!important}
+  .house-bar .bar-menu .theme-toggle>span{grid-area:auto}
+}
+/* Phones paired with this hub */
+.devices-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.devices-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.devices-list small{display:block;color:var(--muted)}
+.pair-code{letter-spacing:.08em;font-size:1.1em}
+.login .forgot{margin-top:12px;font-size:14px;color:var(--muted)}
+.login .forgot summary{cursor:pointer}
+/* First steps for a new inventory */
+.welcome{padding:var(--space-5)}
+.welcome>h2{font:var(--text-lg,600 1.25rem/1.3 var(--font));margin:0}
+.welcome-steps{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-4);counter-reset:step}
+.welcome-steps li{counter-increment:step;position:relative;padding:var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + 40px);border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.welcome-steps li::before{content:counter(step);position:absolute;left:var(--space-4);top:var(--space-4);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font-weight:700}
+.welcome-steps h3{margin:0 0 var(--space-2)}
+.welcome-steps p{margin:0 0 var(--space-3);color:var(--sub)}
+.welcome-steps .btn{margin-right:var(--space-2)}
+.welcome code{word-break:break-all}

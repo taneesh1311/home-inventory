@@ -5,7 +5,10 @@ import json
 import logging
 import os
 import re
+import shutil
 import socket
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -113,7 +116,7 @@ def boot():
 
 def serve(app, host, port, name):
     from waitress import create_server
-    server = create_server(app, host=host, port=port, threads=8, ident="Home Inventory",
+    server = create_server(app, host=host, port=port, threads=8, ident="YourInventory",
                            max_request_body_size=80 * 1024 * 1024)
     threading.Thread(target=server.run, name=name, daemon=True).start()
     return server
@@ -139,6 +142,24 @@ def document_reader():
             time.sleep(30)
 
 
+def copy_latest_backup(folder):
+    """Copy the newest backup to the household's second place, if they chose one (hub.json "backup_copy").
+    A missing USB drive or NAS is logged and tried again tomorrow; it never stops the hub."""
+    from django.conf import settings
+    from .folders import copy_backup
+    destination = read_hub(settings.DATA).get("backup_copy")
+    newest = sorted(Path(folder).glob("inventory-*.zip"))[-1:]
+    if not destination or not newest:
+        return None
+    try:
+        copy = copy_backup(newest[0], destination)
+        log.info("Backup copied to %s", destination)
+        return copy
+    except OSError:
+        log.exception("Could not copy the backup to %s; it stays in %s", destination, folder)
+        return None
+
+
 def nightly_backups(folder):
     """One backup a day (also on first start); keep the newest 14."""
     from django.core.management import call_command
@@ -155,6 +176,7 @@ def nightly_backups(folder):
                 for old in sorted(folder.glob("inventory-*.zip"))[:-KEEP_BACKUPS]:
                     old.unlink()
                 log.info("Backup written")
+                copy_latest_backup(folder)
             except Exception:
                 log.exception("Backup failed; retrying in 15 minutes")
                 time.sleep(15 * 60)
@@ -171,6 +193,7 @@ class Announcer:
     def __init__(self):
         self.zeroconf = None
         self.info = None
+        self.process = None
 
     def start(self, data_dir, port):
         from zeroconf import ServiceInfo, Zeroconf
@@ -183,17 +206,36 @@ class Announcer:
         brand = branding.load(data_dir)
         hub = read_hub(data_dir)
         host = local_name(brand["house"])
+        name = f"{brand['app_name']} ({hub['id'][:6]})"
+        properties = {"id": hub["id"], "name": brand["app_name"], "house": brand["house"],
+                      "version": VERSION, "path": "/"}
+        if sys.platform == "darwin" and shutil.which("dns-sd"):
+            # macOS: hand the announcement to the system's Bonjour service. A plain Python process is
+            # usually not allowed to send on the home network (Local Network privacy), so its multicast
+            # fails with "No route to host" and phones never hear the hub.
+            self.process = subprocess.Popen(
+                ["dns-sd", "-P", name, SERVICE_TYPE.removesuffix(".local."), "local", str(port), host,
+                 addresses[0], *(f"{k}={v}" for k, v in properties.items())],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            log.info("Announced as http://%s:%s (macOS Bonjour)", host, port)
+            return f"http://{host}:{port}"
         self.info = ServiceInfo(
-            SERVICE_TYPE, f"{brand['app_name']} ({hub['id'][:6]}).{SERVICE_TYPE}",
+            SERVICE_TYPE, f"{name}.{SERVICE_TYPE}",
             addresses=[socket.inet_aton(a) for a in addresses], port=port, server=host + ".",
-            properties={"id": hub["id"], "name": brand["app_name"], "house": brand["house"],
-                        "version": VERSION, "path": "/"})
+            properties=properties)
         self.zeroconf = Zeroconf()
         self.zeroconf.register_service(self.info, allow_name_change=True)
         log.info("Announced as http://%s:%s", host, port)
         return f"http://{host}:{port}"
 
     def stop(self):
+        if self.process:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+            self.process = None
         if self.zeroconf:
             try:
                 self.zeroconf.unregister_service(self.info)
@@ -211,7 +253,7 @@ def run_headless():
     INVENTORY_HOSTS (default "local": any IP address, localhost, *.local or single-word name; add your own
     domain after a comma, e.g. "local,inventory.example.com"),
     INVENTORY_MDNS=1 to announce on the network (needs host networking in Docker),
-    INVENTORY_CLOUD_URL for Away from home (Home Inventory Cloud)."""
+    INVENTORY_CLOUD_URL for Away from home (YourInventory Cloud)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     data = Path(os.environ.get("INVENTORY_DATA", "/data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -231,7 +273,15 @@ def run_headless():
         except Exception:
             log.exception("Network announcement failed; the hub still works by address")
     addresses = ", ".join(f"http://{a}:{port}" for a in lan_addresses()) or f"port {port}"
-    log.info("Home Inventory %s is running: %s", VERSION, addresses)
+    log.info("YourInventory %s is running: %s", VERSION, addresses)
+    # `docker stop`, launchd and kill send SIGTERM: stop the same way as Ctrl+C, so the announcement is
+    # withdrawn (on macOS that also ends the dns-sd helper instead of leaving it behind).
+    import signal
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, stop)
     try:
         while True:
             time.sleep(3600)

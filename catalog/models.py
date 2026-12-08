@@ -138,3 +138,28 @@ class Activity(models.Model):
         verbose_name_plural = "activity"
     def __str__(self):
         return f"{self.who} {self.action} {self.target_label}".strip()
+
+class PairedDevice(models.Model):
+    """A phone (or tablet) that stays signed in as one person. It holds a random token in a cookie; only its
+    SHA-256 is stored. Removing it on the person's page, signing out on it, or a new password from an admin
+    signs it out."""
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="devices")
+    name = models.CharField(max_length=80)
+    token_hash = models.CharField(max_length=64, unique=True)
+    # The phone app's own key for /api/snapshot (its saved copy for when the hub is asleep); hashed too.
+    api_key_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    created = models.DateTimeField(default=timezone.now)
+    last_seen = models.DateTimeField(null=True, blank=True)
+    revoked = models.DateTimeField(null=True, blank=True, db_index=True)
+    class Meta:
+        ordering = ["-created", "-pk"]
+    def __str__(self):
+        return f"{self.name} ({self.user})"
+
+class PairingCode(models.Model):
+    """A one-time code (in a QR code, or typed) that signs a new phone in as one person. Lasts 10 minutes."""
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="pairing_codes")
+    code_hash = models.CharField(max_length=64, unique=True)
+    expires = models.DateTimeField()
+    used = models.DateTimeField(null=True, blank=True)
+    made_by = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
